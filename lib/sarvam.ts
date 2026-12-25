@@ -73,6 +73,7 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
       body: JSON.stringify({
         model: "sarvam-105b",
         temperature: 0.1,
+        max_tokens: 1500,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: transcript },
@@ -89,21 +90,26 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     console.log("SARVAM FULL RESPONSE:", JSON.stringify(data));
 
     const message = data.choices?.[0]?.message;
-    const raw = message?.content || message?.reasoning_content || "";
+    // Prefer final content; fall back to reasoning_content only if it contains JSON
+    const candidate = message?.content?.trim() || message?.reasoning_content?.trim() || "";
 
-    // Strip markdown fences and grab only the JSON object between the first { and last }
-    const noFences = raw.replace(/```json|```/g, "").trim();
+    // Strip markdown fences and extract the JSON object
+    const noFences = candidate.replace(/```json|```/g, "").trim();
     const start = noFences.indexOf("{");
     const end = noFences.lastIndexOf("}");
     const jsonString =
-      start !== -1 && end !== -1 ? noFences.slice(start, end + 1) : noFences;
+      start !== -1 && end !== -1 ? noFences.slice(start, end + 1) : "";
 
-    try {
-      return JSON.parse(jsonString) as T;
-    } catch {
-      if (attempt === 2) {
-        throw new Error(`Failed to parse JSON. Model returned: ${raw.slice(0, 200)}`);
+    if (jsonString) {
+      try {
+        return JSON.parse(jsonString) as T;
+      } catch {
+        // retry on next loop iteration
       }
+    }
+
+    if (attempt === 2) {
+      throw new Error(`Failed to parse JSON. Model returned: ${candidate.slice(0, 200)}`);
     }
   }
   throw new Error("Unexpected parser exit");
