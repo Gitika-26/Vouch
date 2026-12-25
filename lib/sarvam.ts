@@ -43,8 +43,8 @@ Return ONLY valid JSON with no markdown, matching this exact shape:
 // Step 1: Saaras Speech-to-Text
 export async function transcribeAudio(audioBlob: Blob): Promise<string> {
   const formData = new FormData();
-  formData.append("file", audioBlob, "recording.wav");
-  formData.append("model", "saaras:v2");
+  formData.append("file", audioBlob, "recording.webm");
+  formData.append("model", "saaras:v4");
   formData.append("language_code", "unknown");
 
   const res = await fetch(`${SARVAM_BASE}/speech-to-text`, {
@@ -55,6 +55,7 @@ export async function transcribeAudio(audioBlob: Blob): Promise<string> {
 
   if (!res.ok) throw new Error(`Saaras STT failed: ${await res.text()}`);
   const data = await res.json();
+  console.log("SAARAS TRANSCRIPT:", data.transcript);
   return data.transcript;
 }
 
@@ -85,13 +86,24 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     }
 
     const data = await res.json();
-    const raw = data.choices?.[0]?.message?.content ?? "";
-    const cleaned = raw.replace(/```json|```/g, "").trim();
+    console.log("SARVAM FULL RESPONSE:", JSON.stringify(data));
+
+    const message = data.choices?.[0]?.message;
+    const raw = message?.content || message?.reasoning_content || "";
+
+    // Strip markdown fences and grab only the JSON object between the first { and last }
+    const noFences = raw.replace(/```json|```/g, "").trim();
+    const start = noFences.indexOf("{");
+    const end = noFences.lastIndexOf("}");
+    const jsonString =
+      start !== -1 && end !== -1 ? noFences.slice(start, end + 1) : noFences;
 
     try {
-      return JSON.parse(cleaned) as T;
+      return JSON.parse(jsonString) as T;
     } catch {
-      if (attempt === 2) throw new Error("Failed to parse strict JSON after 3 attempts.");
+      if (attempt === 2) {
+        throw new Error(`Failed to parse JSON. Model returned: ${raw.slice(0, 200)}`);
+      }
     }
   }
   throw new Error("Unexpected parser exit");
