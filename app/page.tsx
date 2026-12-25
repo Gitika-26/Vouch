@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
+import { supabase } from "@/lib/supabase";
 
 type Mode = "routine" | "log";
 type View = "overview" | "routine" | "log" | "sports" | "buddy";
@@ -21,10 +22,13 @@ interface ParsedLog {
   confidence: number;
 }
 
-interface LoggedWorkout extends ParsedLog {
+interface LoggedWorkout {
   id: string;
   dayName: string;
   weekId: string;
+  sport: Sport;
+  duration_minutes: number;
+  details: { summary: string; sets_or_distance?: string };
   timestamp: string;
   vouched: boolean;
 }
@@ -43,8 +47,10 @@ interface WeekMeta {
 }
 
 interface UserProfile {
+  id: string;
   name: string;
   handle: string;
+  buddy_id: string | null;
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -131,11 +137,16 @@ function formatDuration(mins: number): string {
 }
 
 export default function Home() {
-  // Auth state
+  // Supabase Auth state
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loginName, setLoginName] = useState("");
   const [loginHandle, setLoginHandle] = useState("");
-  const [authChecked, setAuthChecked] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   // Navigation, Weeks & Spark Buffer
   const [view, setView] = useState<View>("overview");
@@ -152,7 +163,7 @@ export default function Home() {
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
 
-  // Account data
+  // Account data (from Supabase)
   const [routinesByWeek, setRoutinesByWeek] = useState<Record<string, RoutineDay[]>>({});
   const [logs, setLogs] = useState<LoggedWorkout[]>([]);
   const [pendingLog, setPendingLog] = useState<ParsedLog | null>(null);
@@ -162,7 +173,6 @@ export default function Home() {
   });
   const [activeDare, setActiveDare] = useState<Dare | null>(null);
   const [buddyName, setBuddyName] = useState("Aarav");
-  const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -172,7 +182,6 @@ export default function Home() {
     []
   );
 
-  // Trigger glow-in / glow-out sparks on tab or week switch
   function navigateWithSparks(action: () => void) {
     if (sparkTimerRef.current) clearTimeout(sparkTimerRef.current);
     setIsSparking(true);
@@ -188,79 +197,165 @@ export default function Home() {
     };
   }, []);
 
-  // Check if user is already logged in
-  useEffect(() => {
-    try {
-      const savedUser = localStorage.getItem("vouch_current_user");
-      if (savedUser) setUser(JSON.parse(savedUser));
-    } catch {
-      // ignore
-    } finally {
-      setAuthChecked(true);
-    }
-  }, []);
-
-  // Load user-specific data once logged in
-  useEffect(() => {
-    if (!user) return;
-    const key = `vouch_data_${user.handle.toLowerCase()}`;
+  // Load user's Supabase data
+  async function loadUserData(profile: UserProfile) {
     const thisMonday = getWeekMonday(new Date());
     const lastMonday = new Date(thisMonday);
     lastMonday.setDate(thisMonday.getDate() - 7);
-    const defaultWeeks = [makeWeekMeta(thisMonday), makeWeekMeta(lastMonday)];
+    const baseWeeks = [makeWeekMeta(thisMonday), makeWeekMeta(lastMonday)];
 
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setWeeks(parsed.weeks?.length ? parsed.weeks : defaultWeeks);
-        setSelectedWeekId(parsed.weeks?.[0]?.id || defaultWeeks[0].id);
-        setRoutinesByWeek(parsed.routinesByWeek || {});
-        setLogs(parsed.logs || []);
-        setActiveDare(parsed.activeDare || null);
-        setBuddyName(parsed.buddyName || "Aarav");
-      } else {
-        setWeeks(defaultWeeks);
-        setSelectedWeekId(defaultWeeks[0].id);
-        setRoutinesByWeek({});
-        setLogs([]);
-        setActiveDare(null);
-      }
-    } catch {
-      setWeeks(defaultWeeks);
-      setSelectedWeekId(defaultWeeks[0].id);
-    } finally {
-      setHydrated(true);
+    const [routinesRes, logsRes, daresRes] = await Promise.all([
+      supabase.from("routines").select("*").eq("user_id", profile.id),
+      supabase
+        .from("workout_logs")
+        .select("*")
+        .eq("user_id", profile.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("dares")
+        .select("*")
+        .eq("to_user_id", profile.id)
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ]);
+
+    const routineMap: Record<string, RoutineDay[]> = {};
+    const weekIdSet = new Set(baseWeeks.map((w) => w.id));
+
+    (routinesRes.data || []).forEach((r) => {
+      routineMap[r.week_id] = (r.days as RoutineDay[]) || [];
+      weekIdSet.add(r.week_id);
+    });
+
+    const mappedLogs: LoggedWorkout[] = (logsRes.data || []).map((l) => {
+      weekIdSet.add(l.week_id);
+      return {
+        id: l.id,
+        dayName: l.day_name,
+        weekId: l.week_id,
+        sport: l.sport as Sport,
+        duration_minutes: l.duration_minutes,
+        details: { summary: l.summary, sets_or_distance: l.sets_or_distance || undefined },
+        timestamp: new Date(l.created_at).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        vouched: Boolean(l.vouched),
+      };
+    });
+
+    const allWeeks = Array.from(weekIdSet)
+      .sort((a, b) => (a < b ? 1 : -1))
+      .map((id) => makeWeekMeta(new Date(id + "T00:00:00")));
+
+    setWeeks(allWeeks);
+    setSelectedWeekId((prev) => prev || allWeeks[0].id);
+    setRoutinesByWeek(routineMap);
+    setLogs(mappedLogs);
+
+    if (daresRes.data && daresRes.data.length > 0) {
+      const d = daresRes.data[0];
+      setActiveDare({
+        id: d.id,
+        title: d.title,
+        description: d.description || "",
+        fromBuddy: buddyName,
+        status: d.status,
+      });
+    } else {
+      setActiveDare(null);
     }
-  }, [user]);
-
-  // Save user-specific data whenever it changes
-  useEffect(() => {
-    if (!user || !hydrated) return;
-    const key = `vouch_data_${user.handle.toLowerCase()}`;
-    localStorage.setItem(
-      key,
-      JSON.stringify({ weeks, routinesByWeek, logs, activeDare, buddyName })
-    );
-  }, [user, hydrated, weeks, routinesByWeek, logs, activeDare, buddyName]);
-
-  function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    const name = loginName.trim();
-    const handle = loginHandle.trim().replace(/^@/, "") || name.toLowerCase().replace(/\s+/g, "");
-    if (!name) return;
-    const profile: UserProfile = { name, handle };
-    localStorage.setItem("vouch_current_user", JSON.stringify(profile));
-    setHydrated(false);
-    setUser(profile);
   }
 
-  function handleLogout() {
-    localStorage.removeItem("vouch_current_user");
+  // Check existing Supabase session on mount
+  useEffect(() => {
+    async function initAuth() {
+      const { data } = await supabase.auth.getSession();
+      const authUser = data.session?.user;
+      if (authUser) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", authUser.id)
+          .single();
+
+        if (profile) {
+          setUser(profile);
+          await loadUserData(profile);
+        }
+      }
+      setAuthChecked(true);
+    }
+    initAuth();
+  }, []);
+
+  async function handleAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError("");
+    setAuthLoading(true);
+
+    try {
+      if (authMode === "signup") {
+        const cleanName = loginName.trim();
+        const cleanHandle =
+          loginHandle.trim().replace(/^@/, "") ||
+          cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") +
+            Math.floor(Math.random() * 100);
+
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (signUpErr) throw signUpErr;
+        if (!data.user) throw new Error("Check your email to confirm your account.");
+
+        const newProfile: UserProfile = {
+          id: data.user.id,
+          name: cleanName || "Vouch Member",
+          handle: cleanHandle,
+          buddy_id: null,
+        };
+
+        const { error: profErr } = await supabase.from("profiles").insert(newProfile);
+        if (profErr) throw profErr;
+
+        setUser(newProfile);
+        await loadUserData(newProfile);
+      } else {
+        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInErr) throw signInErr;
+
+        const { data: profile, error: profErr } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", data.user.id)
+          .single();
+
+        if (profErr || !profile) {
+          throw new Error("Profile not found for this account.");
+        }
+
+        setUser(profile);
+        await loadUserData(profile);
+      }
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
     setUser(null);
-    setHydrated(false);
-    setLoginName("");
-    setLoginHandle("");
+    setLogs([]);
+    setRoutinesByWeek({});
+    setActiveDare(null);
+    setEmail("");
+    setPassword("");
   }
 
   function addNewWeek() {
@@ -329,10 +424,22 @@ export default function Home() {
       if (!res.ok) throw new Error(data.error || "Something went wrong");
 
       setTranscript(data.transcript || "");
-      if (mode === "routine") {
+      if (mode === "routine" && user) {
+        const days: RoutineDay[] = data.parsed?.days || [];
+        const { error: upErr } = await supabase.from("routines").upsert(
+          {
+            user_id: user.id,
+            week_id: selectedWeekId,
+            days,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,week_id" }
+        );
+        if (upErr) throw upErr;
+
         setRoutinesByWeek((prev) => ({
           ...prev,
-          [selectedWeekId]: data.parsed?.days || [],
+          [selectedWeekId]: days,
         }));
         navigateWithSparks(() => setView("routine"));
       } else {
@@ -382,49 +489,96 @@ export default function Home() {
     }
   }
 
-  function confirmLog() {
-    if (!pendingLog) return;
+  async function confirmLog() {
+    if (!pendingLog || !user) return;
+    const { data, error: insErr } = await supabase
+      .from("workout_logs")
+      .insert({
+        user_id: user.id,
+        week_id: selectedWeekId,
+        day_name: selectedLogDay,
+        sport: pendingLog.sport,
+        duration_minutes: pendingLog.duration_minutes,
+        summary: pendingLog.details?.summary || "",
+        sets_or_distance: pendingLog.details?.sets_or_distance || null,
+        confidence: pendingLog.confidence ?? 0.95,
+        vouched: false,
+      })
+      .select()
+      .single();
+
+    if (insErr) {
+      setError(insErr.message);
+      return;
+    }
+
     const newEntry: LoggedWorkout = {
-      ...pendingLog,
-      id: Date.now().toString(),
-      dayName: selectedLogDay,
-      weekId: selectedWeekId,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      vouched: false,
+      id: data.id,
+      dayName: data.day_name,
+      weekId: data.week_id,
+      sport: data.sport as Sport,
+      duration_minutes: data.duration_minutes,
+      details: { summary: data.summary, sets_or_distance: data.sets_or_distance || undefined },
+      timestamp: new Date(data.created_at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      vouched: Boolean(data.vouched),
     };
     setLogs((prev) => [newEntry, ...prev]);
     setPendingLog(null);
   }
 
-  function toggleVouch(id: string) {
-    setLogs((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, vouched: !l.vouched } : l))
-    );
+  async function toggleVouch(id: string) {
+    const target = logs.find((l) => l.id === id);
+    if (!target) return;
+    const nextVal = !target.vouched;
+    setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, vouched: nextVal } : l)));
+    await supabase.from("workout_logs").update({ vouched: nextVal }).eq("id", id);
   }
 
-  function deleteLog(id: string) {
+  async function deleteLog(id: string) {
     setLogs((prev) => prev.filter((l) => l.id !== id));
+    await supabase.from("workout_logs").delete().eq("id", id);
   }
 
-  function borrowDare() {
+  async function borrowDare() {
+    if (!user) return;
     const pick = DARE_POOL[Math.floor(Math.random() * DARE_POOL.length)];
+    const { data, error: dareErr } = await supabase
+      .from("dares")
+      .insert({
+        from_user_id: user.id,
+        to_user_id: user.id,
+        title: pick.title,
+        description: pick.description,
+        status: "active",
+      })
+      .select()
+      .single();
+
+    if (dareErr) {
+      setError(dareErr.message);
+      return;
+    }
+
     setActiveDare({
-      id: Date.now().toString(),
-      title: pick.title,
-      description: pick.description,
+      id: data.id,
+      title: data.title,
+      description: data.description || "",
       fromBuddy: buddyName,
       status: "active",
     });
   }
 
-  function completeDare() {
+  async function completeDare() {
     if (!activeDare) return;
     setActiveDare({ ...activeDare, status: "completed" });
+    await supabase.from("dares").update({ status: "completed" }).eq("id", activeDare.id);
   }
 
   if (!authChecked) return null;
 
-  // Shared font + burgundy/cream aura + spark buffer animations
   const globalStyles = (
     <style>{`
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap');
@@ -454,8 +608,6 @@ export default function Home() {
         transform: translateY(-1px);
         box-shadow: 0 14px 28px -6px rgba(122, 14, 36, 0.54);
       }
-
-      /* Spark Glow-In / Glow-Out Buffer */
       @keyframes sparkPulse {
         0% { opacity: 0; transform: scale(0.35); }
         45% { opacity: 1; transform: scale(1.25); }
@@ -495,7 +647,7 @@ export default function Home() {
     `}</style>
   );
 
-  // --- LOGIN SCREEN ---
+  // --- LOGIN / SIGNUP SCREEN ---
   if (!user) {
     return (
       <div
@@ -544,23 +696,98 @@ export default function Home() {
             </h1>
           </div>
 
-          <p className="vouch-serif" style={{ fontStyle: "italic", color: "#7a0e24", fontSize: "1.02rem", margin: "0 0 1.65rem" }}>
+          <p className="vouch-serif" style={{ fontStyle: "italic", color: "#7a0e24", fontSize: "1.02rem", margin: "0 0 1.4rem" }}>
             &ldquo;{dailyQuirk}&rdquo;
           </p>
 
-          <form onSubmit={handleLogin} style={{ display: "grid", gap: "1rem" }}>
+          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
+            {(["signin", "signup"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setAuthMode(m);
+                  setAuthError("");
+                }}
+                style={{
+                  flex: 1,
+                  padding: "0.55rem",
+                  borderRadius: 10,
+                  border: "1px solid rgba(122, 14, 36, 0.22)",
+                  background: authMode === m ? "rgba(122, 14, 36, 0.12)" : "transparent",
+                  color: "#5c0818",
+                  fontWeight: authMode === m ? 700 : 500,
+                  fontSize: "0.85rem",
+                  cursor: "pointer",
+                }}
+              >
+                {m === "signin" ? "Sign In" : "Create Account"}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleAuthSubmit} style={{ display: "grid", gap: "0.9rem" }}>
+            {authMode === "signup" && (
+              <>
+                <div>
+                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
+                    Your Name ✨
+                  </label>
+                  <input
+                    required
+                    value={loginName}
+                    onChange={(e) => setLoginName(e.target.value)}
+                    placeholder="e.g. Gitika"
+                    style={{
+                      width: "100%",
+                      padding: "0.8rem 1rem",
+                      borderRadius: 14,
+                      border: "1px solid rgba(122, 14, 36, 0.28)",
+                      background: "rgba(255, 253, 249, 0.92)",
+                      color: "#3d0814",
+                      fontSize: "0.95rem",
+                      boxSizing: "border-box",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
+                    Username / Handle
+                  </label>
+                  <input
+                    value={loginHandle}
+                    onChange={(e) => setLoginHandle(e.target.value)}
+                    placeholder="e.g. gitika26"
+                    style={{
+                      width: "100%",
+                      padding: "0.8rem 1rem",
+                      borderRadius: 14,
+                      border: "1px solid rgba(122, 14, 36, 0.28)",
+                      background: "rgba(255, 253, 249, 0.92)",
+                      color: "#3d0814",
+                      fontSize: "0.95rem",
+                      boxSizing: "border-box",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+              </>
+            )}
+
             <div>
-              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.4rem" }}>
-                Your Name ✨
+              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
+                Email
               </label>
               <input
                 required
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                placeholder="e.g. Gitika"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
                 style={{
                   width: "100%",
-                  padding: "0.82rem 1rem",
+                  padding: "0.8rem 1rem",
                   borderRadius: 14,
                   border: "1px solid rgba(122, 14, 36, 0.28)",
                   background: "rgba(255, 253, 249, 0.92)",
@@ -573,16 +800,19 @@ export default function Home() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.4rem" }}>
-                Username / Handle <span style={{ fontStyle: "italic", fontWeight: 400, color: "#9e1b35" }}>(optional)</span>
+              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
+                Password
               </label>
               <input
-                value={loginHandle}
-                onChange={(e) => setLoginHandle(e.target.value)}
-                placeholder="e.g. gitika26"
+                required
+                type="password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
                 style={{
                   width: "100%",
-                  padding: "0.82rem 1rem",
+                  padding: "0.8rem 1rem",
                   borderRadius: 14,
                   border: "1px solid rgba(122, 14, 36, 0.28)",
                   background: "rgba(255, 253, 249, 0.92)",
@@ -594,11 +824,18 @@ export default function Home() {
               />
             </div>
 
+            {authError && (
+              <div style={{ fontSize: "0.84rem", color: "#be123c" }}>
+                {authError}
+              </div>
+            )}
+
             <button
               type="submit"
+              disabled={authLoading}
               className="vouch-btn-wine"
               style={{
-                marginTop: "0.45rem",
+                marginTop: "0.35rem",
                 width: "100%",
                 padding: "0.92rem",
                 borderRadius: 14,
@@ -608,7 +845,11 @@ export default function Home() {
                 cursor: "pointer",
               }}
             >
-              Step Into Your Era →
+              {authLoading
+                ? "Please wait..."
+                : authMode === "signin"
+                ? "Step Into Your Era →"
+                : "Create Account & Enter →"}
             </button>
           </form>
         </div>
@@ -660,7 +901,6 @@ export default function Home() {
           gap: "1.5rem",
         }}
       >
-        {/* Brand */}
         <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", padding: "0 0.45rem" }}>
           <span
             style={{
@@ -686,7 +926,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Navigation */}
         <nav style={{ display: "grid", gap: "0.3rem" }}>
           <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", padding: "0 0.65rem 0.35rem" }}>
             Spaces
@@ -731,7 +970,6 @@ export default function Home() {
           })}
         </nav>
 
-        {/* Week Selector */}
         <div style={{ flex: 1, overflowY: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 0.65rem 0.45rem" }}>
             <span style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35" }}>
@@ -802,7 +1040,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* User Footer */}
         <div
           style={{
             borderTop: "1px solid rgba(122, 14, 36, 0.15)",
@@ -848,7 +1085,6 @@ export default function Home() {
           overflow: "hidden",
         }}
       >
-        {/* Glow-in / Glow-out Sparks Overlay */}
         {isSparking && (
           <div className="vouch-spark-overlay" aria-hidden="true">
             {SPARK_POSITIONS.map((s, idx) => (
@@ -868,7 +1104,6 @@ export default function Home() {
         )}
 
         <div key={`${view}_${selectedWeekId}`} className="vouch-content-enter">
-          {/* Page Header */}
           <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "1.75rem", flexWrap: "wrap", gap: "1rem" }}>
             <div>
               <div style={{ fontSize: "0.76rem", color: "#9e1b35", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em" }}>
@@ -893,7 +1128,6 @@ export default function Home() {
             </div>
           </header>
 
-          {/* --- SPORT STREAKS CARDS --- */}
           {(view === "overview" || view === "sports") && (
             <section style={{ marginBottom: "1.85rem" }}>
               <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.85rem", color: "#5c0818", letterSpacing: "0.02em" }}>
@@ -944,16 +1178,8 @@ export default function Home() {
             </section>
           )}
 
-          {/* --- VOICE / TEXT INPUT --- */}
           {(view === "log" || view === "routine") && (
-            <section
-              className="vouch-glass"
-              style={{
-                borderRadius: 22,
-                padding: "1.4rem",
-                marginBottom: "1.5rem",
-              }}
-            >
+            <section className="vouch-glass" style={{ borderRadius: 22, padding: "1.4rem", marginBottom: "1.5rem" }}>
               <form onSubmit={handleTextSubmit}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem", flexWrap: "wrap", gap: "0.5rem" }}>
                   <label className="vouch-serif" style={{ fontSize: "1.08rem", fontStyle: "italic", fontWeight: 600, color: "#5c0818" }}>
@@ -1014,9 +1240,7 @@ export default function Home() {
                       border: "none",
                       cursor: "pointer",
                       fontWeight: 700,
-                      background: recording
-                        ? "linear-gradient(135deg, #be123c, #881337)"
-                        : undefined,
+                      background: recording ? "linear-gradient(135deg, #be123c, #881337)" : undefined,
                       color: "#fffdf7",
                     }}
                   >
@@ -1054,7 +1278,6 @@ export default function Home() {
             </section>
           )}
 
-          {/* Confirm Log Card */}
           {mode === "log" && pendingLog && (
             <section
               className="vouch-glass"
@@ -1076,21 +1299,13 @@ export default function Home() {
                 type="button"
                 onClick={confirmLog}
                 className="vouch-btn-wine"
-                style={{
-                  width: "100%",
-                  padding: "0.8rem",
-                  borderRadius: 12,
-                  border: "none",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
+                style={{ width: "100%", padding: "0.8rem", borderRadius: 12, border: "none", fontWeight: 700, cursor: "pointer" }}
               >
                 Lock It In &amp; Save Log 🍷
               </button>
             </section>
           )}
 
-          {/* --- WEEKLY ROUTINE LIST --- */}
           {(view === "routine" || view === "overview") && (
             <section style={{ marginBottom: "1.85rem" }}>
               <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.8rem", color: "#5c0818" }}>
@@ -1138,7 +1353,6 @@ export default function Home() {
             </section>
           )}
 
-          {/* --- RECENT WORKOUT LOGS --- */}
           {(view === "overview" || view === "log") && weekLogs.length > 0 && (
             <section style={{ marginBottom: "1.85rem" }}>
               <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.8rem", color: "#5c0818" }}>
@@ -1210,15 +1424,8 @@ export default function Home() {
             </section>
           )}
 
-          {/* --- BUDDY & DARES --- */}
           {view === "buddy" && (
-            <section
-              className="vouch-glass"
-              style={{
-                borderRadius: 22,
-                padding: "1.5rem",
-              }}
-            >
+            <section className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1.15rem" }}>
                 <div>
                   <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", fontWeight: 700 }}>
@@ -1245,13 +1452,7 @@ export default function Home() {
                   type="button"
                   onClick={borrowDare}
                   className="vouch-btn-wine"
-                  style={{
-                    padding: "0.68rem 1.15rem",
-                    borderRadius: 12,
-                    border: "none",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
+                  style={{ padding: "0.68rem 1.15rem", borderRadius: 12, border: "none", fontWeight: 700, cursor: "pointer" }}
                 >
                   ⚡ Borrow a Dare from {buddyName}
                 </button>
@@ -1285,13 +1486,7 @@ export default function Home() {
                       type="button"
                       onClick={completeDare}
                       className="vouch-btn-wine"
-                      style={{
-                        padding: "0.52rem 1rem",
-                        borderRadius: 10,
-                        border: "none",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
+                      style={{ padding: "0.52rem 1rem", borderRadius: 10, border: "none", fontWeight: 700, cursor: "pointer" }}
                     >
                       Mark Done ✓
                     </button>
