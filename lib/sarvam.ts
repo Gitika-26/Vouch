@@ -73,9 +73,14 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
       body: JSON.stringify({
         model: "sarvam-105b",
         temperature: 0.1,
-        max_tokens: 1500,
+        max_tokens: 4000,
         messages: [
-          { role: "system", content: systemPrompt },
+          {
+            role: "system",
+            content:
+              systemPrompt +
+              "\nDo not explain your reasoning. Output only the raw JSON object immediately.",
+          },
           { role: "user", content: transcript },
         ],
       }),
@@ -90,8 +95,10 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     console.log("SARVAM FULL RESPONSE:", JSON.stringify(data));
 
     const message = data.choices?.[0]?.message;
-    // Prefer final content; fall back to reasoning_content only if it contains JSON
-    const candidate = message?.content?.trim() || message?.reasoning_content?.trim() || "";
+    // Always try final content first; only fall back to reasoning_content if it actually contains JSON braces
+    const contentText = message?.content?.trim() || "";
+    const reasoningText = message?.reasoning_content?.trim() || "";
+    const candidate = contentText.includes("{") ? contentText : reasoningText;
 
     // Strip markdown fences and extract the JSON object
     const noFences = candidate.replace(/```json|```/g, "").trim();
