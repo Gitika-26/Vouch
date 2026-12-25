@@ -73,13 +73,15 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
       body: JSON.stringify({
         model: "sarvam-105b",
         temperature: 0.1,
-        max_tokens: 4000,
+        max_tokens: 2048,
+        reasoning_effort: "low",
+        response_format: { type: "json_object" },
         messages: [
           {
             role: "system",
             content:
               systemPrompt +
-              "\nDo not explain your reasoning. Output only the raw JSON object immediately.",
+              "\nOutput ONLY the valid JSON object. No thinking, no explanation, no markdown.",
           },
           { role: "user", content: transcript },
         ],
