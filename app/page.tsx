@@ -52,43 +52,55 @@ const SPORTS: Sport[] = ["gym", "running", "cycling", "swimming"];
 
 const SPORT_META: Record<
   Sport,
-  { label: string; emoji: string; color: string; bg: string; border: string }
+  { label: string; emoji: string; color: string; bg: string; border: string; quirk: string }
 > = {
   gym: {
     label: "Gym",
-    emoji: "🏋️",
-    color: "#fb923c",
-    bg: "rgba(251, 146, 60, 0.12)",
-    border: "rgba(251, 146, 60, 0.35)",
+    emoji: "🏋️‍♀️",
+    color: "#6366f1",
+    bg: "rgba(99, 102, 241, 0.11)",
+    border: "rgba(99, 102, 241, 0.28)",
+    quirk: "picking up heavy things & putting down the stress",
   },
   running: {
     label: "Running",
-    emoji: "🏃",
-    color: "#38bdf8",
-    bg: "rgba(56, 189, 248, 0.12)",
-    border: "rgba(56, 189, 248, 0.35)",
+    emoji: "🏃‍♀️",
+    color: "#8b5cf6",
+    bg: "rgba(139, 92, 246, 0.11)",
+    border: "rgba(139, 92, 246, 0.28)",
+    quirk: "main character energy, one kilometer at a time",
   },
   cycling: {
     label: "Cycling",
     emoji: "🚴",
-    color: "#a78bfa",
-    bg: "rgba(167, 139, 250, 0.12)",
-    border: "rgba(167, 139, 250, 0.35)",
+    color: "#4f46e5",
+    bg: "rgba(79, 70, 229, 0.1)",
+    border: "rgba(79, 70, 229, 0.26)",
+    quirk: "chasing wind & pretending hills are flat",
   },
   swimming: {
     label: "Swimming",
-    emoji: "🏊",
-    color: "#2dd4bf",
-    bg: "rgba(45, 212, 191, 0.12)",
-    border: "rgba(45, 212, 191, 0.35)",
+    emoji: "🏊‍♀️",
+    color: "#7c3aed",
+    bg: "rgba(124, 58, 237, 0.11)",
+    border: "rgba(124, 58, 237, 0.28)",
+    quirk: "mermaid cardio hits different",
   },
 };
 
+const DAILY_QUIRKS = [
+  "romanticize the sweat — future you is already bragging ✨",
+  "zero guilt, pure momentum. even 20 minutes counts 🫧",
+  "hot people keep their streaks alive (and drink water) 💧",
+  "show up slightly tired, leave wildly proud 🌙",
+  "tiny habits, big main-character plot twists 🪻",
+];
+
 const DARE_POOL = [
-  { title: "50 Pushups Today", description: "Complete 50 pushups (any sets) to keep your streak alive." },
-  { title: "20-Min Brisk Walk", description: "Get outside for 20 minutes—no phone scrolling allowed." },
-  { title: "2-Minute Plank", description: "Hold a cumulative 2-minute plank before midnight." },
-  { title: "30 Jumping Jacks + 20 Squats", description: "Quick 3-minute reset to prove you showed up today." },
+  { title: "50 Pushups Today", description: "Break it into sets, put on a banger playlist, save your streak 🔥" },
+  { title: "20-Min Sunset Walk", description: "Fresh air, zero doomscrolling, just vibes & steps 🌅" },
+  { title: "2-Minute Plank", description: "Shaking means it's working. Cumulative time totally counts ⏱️" },
+  { title: "30 Jumping Jacks + 20 Squats", description: "A 3-minute reset to prove you showed up today ⚡" },
 ];
 
 function getWeekMonday(date: Date): Date {
@@ -152,6 +164,11 @@ export default function Home() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  const dailyQuirk = useMemo(
+    () => DAILY_QUIRKS[new Date().getDate() % DAILY_QUIRKS.length],
+    []
+  );
 
   // Check if user is already logged in
   useEffect(() => {
@@ -239,14 +256,12 @@ export default function Home() {
     setSelectedWeekId(meta.id);
   }
 
-  // Current week derived data
   const currentRoutine = routinesByWeek[selectedWeekId] || null;
   const weekLogs = useMemo(
     () => logs.filter((l) => l.weekId === selectedWeekId),
     [logs, selectedWeekId]
   );
 
-  // Per-sport stats (for current week + all-time + streak)
   const sportStats = useMemo(() => {
     return SPORTS.map((sport) => {
       const sportWeekLogs = weekLogs.filter((l) => l.sport === sport);
@@ -257,8 +272,6 @@ export default function Home() {
       const weekDays = new Set(sportWeekLogs.map((l) => l.dayName)).size;
       const totalDays = new Set(sportAllLogs.map((l) => `${l.weekId}_${l.dayName}`)).size;
 
-      // Consecutive-day streak within active weeks (sorted newest first)
-      const activeDayKeys = new Set(sportAllLogs.map((l) => `${l.weekId}_${l.dayName}`));
       let weekStreak = 0;
       for (const w of weeks) {
         const playedInWeek = sportAllLogs.some((l) => l.weekId === w.id);
@@ -266,16 +279,7 @@ export default function Home() {
         else if (weekStreak > 0) break;
       }
 
-      return {
-        sport,
-        weekMinutes,
-        totalMinutes,
-        weekDays,
-        totalDays,
-        weekStreak,
-        sessions: sportAllLogs.length,
-        hasAny: activeDayKeys.size > 0,
-      };
+      return { sport, weekMinutes, totalMinutes, weekDays, totalDays, weekStreak };
     });
   }, [logs, weekLogs, weeks]);
 
@@ -400,60 +404,95 @@ export default function Home() {
 
   if (!authChecked) return null;
 
+  // Shared font + ambient glow stylesheet
+  const globalStyles = (
+    <style>{`
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&display=swap');
+      .vouch-serif { font-family: 'Playfair Display', Georgia, serif; }
+      .vouch-glass {
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(129, 140, 248, 0.22);
+        box-shadow: 0 12px 40px -12px rgba(99, 102, 241, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+      }
+      .vouch-glow-bg {
+        background-color: #f6f5ff;
+        background-image:
+          radial-gradient(at 10% 12%, rgba(199, 210, 254, 0.75) 0px, transparent 52%),
+          radial-gradient(at 88% 8%, rgba(221, 214, 254, 0.7) 0px, transparent 48%),
+          radial-gradient(at 78% 82%, rgba(196, 181, 253, 0.45) 0px, transparent 52%),
+          radial-gradient(at 18% 86%, rgba(165, 180, 252, 0.38) 0px, transparent 50%);
+      }
+      .vouch-btn-indigo {
+        background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 24px -6px rgba(99, 102, 241, 0.45);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+      }
+      .vouch-btn-indigo:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 12px 28px -6px rgba(99, 102, 241, 0.55);
+      }
+    `}</style>
+  );
+
   // --- LOGIN SCREEN ---
   if (!user) {
     return (
       <div
+        className="vouch-glow-bg"
         style={{
           minHeight: "100vh",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           padding: "1.5rem",
-          background:
-            "radial-gradient(ellipse at top, #1e293b 0%, #0b1120 55%, #060913 100%)",
-          color: "#f8fafc",
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+          color: "#1e1b4b",
+          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
         }}
       >
+        {globalStyles}
         <div
+          className="vouch-glass"
           style={{
             width: "100%",
-            maxWidth: 420,
-            background: "rgba(15, 23, 42, 0.85)",
-            border: "1px solid rgba(148, 163, 184, 0.18)",
-            borderRadius: 24,
-            padding: "2.25rem 2rem",
-            boxShadow: "0 24px 60px rgba(0, 0, 0, 0.45)",
+            maxWidth: 440,
+            borderRadius: 28,
+            padding: "2.5rem 2.25rem",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.7rem", marginBottom: "0.75rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.65rem" }}>
             <span
               style={{
-                width: 40,
-                height: 40,
-                borderRadius: 12,
-                background: "linear-gradient(135deg, #22c55e, #0ea5e9)",
+                width: 44,
+                height: 44,
+                borderRadius: 14,
+                background: "linear-gradient(135deg, #6366f1, #a78bfa)",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontWeight: 800,
-                fontSize: "1.25rem",
-                color: "#060913",
+                fontSize: "1.35rem",
+                color: "#fff",
+                boxShadow: "0 10px 25px -5px rgba(99, 102, 241, 0.45)",
               }}
             >
               V
             </span>
-            <h1 style={{ fontSize: "1.85rem", fontWeight: 800, margin: 0 }}>Vouch</h1>
+            <h1 className="vouch-serif" style={{ fontSize: "2.2rem", fontStyle: "italic", fontWeight: 700, margin: 0, color: "#312e81" }}>
+              Vouch.
+            </h1>
           </div>
-          <p style={{ color: "#94a3b8", fontSize: "0.92rem", margin: "0 0 1.75rem" }}>
-            Sign in to track your weekly routines, sport-specific streaks, and buddy dares.
+
+          <p className="vouch-serif" style={{ fontStyle: "italic", color: "#4f46e5", fontSize: "1.02rem", margin: "0 0 1.65rem" }}>
+            &ldquo;{dailyQuirk}&rdquo;
           </p>
 
           <form onSubmit={handleLogin} style={{ display: "grid", gap: "1rem" }}>
             <div>
-              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "#cbd5e1", marginBottom: "0.4rem" }}>
-                Your Name
+              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#4338ca", marginBottom: "0.4rem" }}>
+                Your Name ✨
               </label>
               <input
                 required
@@ -462,11 +501,11 @@ export default function Home() {
                 placeholder="e.g. Gitika"
                 style={{
                   width: "100%",
-                  padding: "0.8rem 0.95rem",
-                  borderRadius: 12,
-                  border: "1px solid rgba(148, 163, 184, 0.22)",
-                  background: "rgba(2, 6, 23, 0.7)",
-                  color: "#f8fafc",
+                  padding: "0.82rem 1rem",
+                  borderRadius: 14,
+                  border: "1px solid rgba(129, 140, 248, 0.35)",
+                  background: "rgba(255, 255, 255, 0.85)",
+                  color: "#1e1b4b",
                   fontSize: "0.95rem",
                   boxSizing: "border-box",
                   outline: "none",
@@ -475,8 +514,8 @@ export default function Home() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 600, color: "#cbd5e1", marginBottom: "0.4rem" }}>
-                Username / Handle (optional)
+              <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#4338ca", marginBottom: "0.4rem" }}>
+                Username / Handle <span style={{ fontStyle: "italic", fontWeight: 400, color: "#818cf8" }}>(optional)</span>
               </label>
               <input
                 value={loginHandle}
@@ -484,11 +523,11 @@ export default function Home() {
                 placeholder="e.g. gitika26"
                 style={{
                   width: "100%",
-                  padding: "0.8rem 0.95rem",
-                  borderRadius: 12,
-                  border: "1px solid rgba(148, 163, 184, 0.22)",
-                  background: "rgba(2, 6, 23, 0.7)",
-                  color: "#f8fafc",
+                  padding: "0.82rem 1rem",
+                  borderRadius: 14,
+                  border: "1px solid rgba(129, 140, 248, 0.35)",
+                  background: "rgba(255, 255, 255, 0.85)",
+                  color: "#1e1b4b",
                   fontSize: "0.95rem",
                   boxSizing: "border-box",
                   outline: "none",
@@ -498,20 +537,19 @@ export default function Home() {
 
             <button
               type="submit"
+              className="vouch-btn-indigo"
               style={{
-                marginTop: "0.4rem",
+                marginTop: "0.45rem",
                 width: "100%",
-                padding: "0.88rem",
-                borderRadius: 12,
+                padding: "0.92rem",
+                borderRadius: 14,
                 border: "none",
-                background: "linear-gradient(135deg, #22c55e, #0ea5e9)",
-                color: "#052e16",
-                fontWeight: 800,
+                fontWeight: 700,
                 fontSize: "0.98rem",
                 cursor: "pointer",
               }}
             >
-              Enter Vouch →
+              Step Into Your Era →
             </button>
           </form>
         </div>
@@ -521,64 +559,69 @@ export default function Home() {
 
   // --- MAIN APP WITH SIDEBAR ---
   const NAV_ITEMS: { id: View; label: string; emoji: string }[] = [
-    { id: "overview", label: "Overview", emoji: "📊" },
+    { id: "overview", label: "Overview", emoji: "✨" },
     { id: "log", label: "Log Workout", emoji: "🎙️" },
-    { id: "routine", label: "Weekly Routine", emoji: "📅" },
-    { id: "sports", label: "Sport Streaks", emoji: "🔥" },
+    { id: "routine", label: "Weekly Routine", emoji: "🗓️" },
+    { id: "sports", label: "Sport Streaks", emoji: "🪻" },
     { id: "buddy", label: "Buddy & Dares", emoji: "🤝" },
   ];
 
   return (
     <div
+      className="vouch-glow-bg"
       style={{
         minHeight: "100vh",
         display: "flex",
-        background:
-          "radial-gradient(ellipse at top left, #1e293b 0%, #0b1120 55%, #060913 100%)",
-        color: "#f8fafc",
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        color: "#1e1b4b",
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
       }}
     >
+      {globalStyles}
+
       {/* LEFT SIDEBAR */}
       <aside
         style={{
-          width: 260,
+          width: 268,
           flexShrink: 0,
-          background: "rgba(9, 14, 26, 0.92)",
-          borderRight: "1px solid rgba(148, 163, 184, 0.14)",
-          padding: "1.5rem 1rem",
+          background: "rgba(255, 255, 255, 0.62)",
+          backdropFilter: "blur(24px)",
+          borderRight: "1px solid rgba(129, 140, 248, 0.2)",
+          padding: "1.6rem 1.05rem",
           display: "flex",
           flexDirection: "column",
           gap: "1.5rem",
         }}
       >
         {/* Brand */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0 0.4rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", padding: "0 0.45rem" }}>
           <span
             style={{
-              width: 32,
-              height: 32,
-              borderRadius: 9,
-              background: "linear-gradient(135deg, #22c55e, #0ea5e9)",
+              width: 36,
+              height: 36,
+              borderRadius: 11,
+              background: "linear-gradient(135deg, #6366f1, #a78bfa)",
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
               fontWeight: 800,
-              color: "#060913",
+              color: "#fff",
+              boxShadow: "0 6px 18px -4px rgba(99, 102, 241, 0.45)",
             }}
           >
             V
           </span>
           <div>
-            <div style={{ fontWeight: 800, fontSize: "1.2rem", lineHeight: 1.1 }}>Vouch</div>
-            <div style={{ fontSize: "0.7rem", color: "#64748b" }}>@{user.handle}</div>
+            <div className="vouch-serif" style={{ fontWeight: 700, fontStyle: "italic", fontSize: "1.4rem", lineHeight: 1.05, color: "#312e81" }}>
+              Vouch.
+            </div>
+            <div style={{ fontSize: "0.72rem", color: "#6366f1", fontWeight: 500 }}>@{user.handle}</div>
           </div>
         </div>
 
         {/* Navigation */}
-        <nav style={{ display: "grid", gap: "0.25rem" }}>
-          <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#64748b", padding: "0 0.6rem 0.35rem" }}>
-            Menu
+        <nav style={{ display: "grid", gap: "0.3rem" }}>
+          <div style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#818cf8", padding: "0 0.65rem 0.35rem" }}>
+            Spaces
           </div>
           {NAV_ITEMS.map((item) => {
             const active = view === item.id;
@@ -596,15 +639,18 @@ export default function Home() {
                   alignItems: "center",
                   gap: "0.65rem",
                   width: "100%",
-                  padding: "0.65rem 0.8rem",
-                  borderRadius: 10,
-                  border: "none",
+                  padding: "0.68rem 0.85rem",
+                  borderRadius: 12,
+                  border: active ? "1px solid rgba(99, 102, 241, 0.28)" : "1px solid transparent",
                   cursor: "pointer",
                   textAlign: "left",
                   fontSize: "0.9rem",
                   fontWeight: active ? 700 : 500,
-                  background: active ? "rgba(56, 189, 248, 0.14)" : "transparent",
-                  color: active ? "#38bdf8" : "#cbd5e1",
+                  background: active
+                    ? "linear-gradient(135deg, rgba(99,102,241,0.14), rgba(167,139,250,0.14))"
+                    : "transparent",
+                  color: active ? "#4338ca" : "#475569",
+                  boxShadow: active ? "0 4px 14px -4px rgba(99, 102, 241, 0.18)" : "none",
                 }}
               >
                 <span>{item.emoji}</span>
@@ -616,28 +662,21 @@ export default function Home() {
 
         {/* Week Selector */}
         <div style={{ flex: 1, overflowY: "auto" }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "0 0.6rem 0.45rem",
-            }}
-          >
-            <span style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#64748b" }}>
-              Weeks
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 0.65rem 0.45rem" }}>
+            <span style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#818cf8" }}>
+              Your Weeks
             </span>
             <button
               type="button"
               onClick={addNewWeek}
               style={{
-                background: "rgba(148, 163, 184, 0.14)",
-                border: "none",
-                color: "#cbd5e1",
+                background: "rgba(99, 102, 241, 0.1)",
+                border: "1px solid rgba(99, 102, 241, 0.22)",
+                color: "#4f46e5",
                 fontSize: "0.7rem",
                 fontWeight: 600,
-                padding: "0.2rem 0.5rem",
-                borderRadius: 6,
+                padding: "0.22rem 0.55rem",
+                borderRadius: 8,
                 cursor: "pointer",
               }}
             >
@@ -657,25 +696,27 @@ export default function Home() {
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
-                    padding: "0.6rem 0.75rem",
-                    borderRadius: 10,
-                    border: `1px solid ${active ? "rgba(74, 222, 128, 0.45)" : "transparent"}`,
-                    background: active ? "rgba(34, 197, 94, 0.12)" : "transparent",
-                    color: active ? "#4ade80" : "#94a3b8",
+                    padding: "0.6rem 0.8rem",
+                    borderRadius: 11,
+                    border: `1px solid ${active ? "rgba(139, 92, 246, 0.38)" : "transparent"}`,
+                    background: active ? "rgba(255, 255, 255, 0.85)" : "transparent",
+                    color: active ? "#4f46e5" : "#64748b",
                     fontSize: "0.82rem",
                     fontWeight: active ? 700 : 500,
                     cursor: "pointer",
+                    boxShadow: active ? "0 4px 12px -4px rgba(99, 102, 241, 0.2)" : "none",
                   }}
                 >
                   <span>{w.label}</span>
                   {count > 0 && (
                     <span
                       style={{
-                        fontSize: "0.7rem",
-                        padding: "0.1rem 0.45rem",
+                        fontSize: "0.68rem",
+                        fontWeight: 700,
+                        padding: "0.12rem 0.48rem",
                         borderRadius: 999,
-                        background: "rgba(148, 163, 184, 0.18)",
-                        color: "#e2e8f0",
+                        background: "rgba(99, 102, 241, 0.14)",
+                        color: "#4f46e5",
                       }}
                     >
                       {count}
@@ -690,28 +731,30 @@ export default function Home() {
         {/* User Footer */}
         <div
           style={{
-            borderTop: "1px solid rgba(148, 163, 184, 0.14)",
-            paddingTop: "0.9rem",
+            borderTop: "1px solid rgba(129, 140, 248, 0.2)",
+            paddingTop: "0.95rem",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
           <div>
-            <div style={{ fontSize: "0.86rem", fontWeight: 700 }}>{user.name}</div>
-            <div style={{ fontSize: "0.72rem", color: "#4ade80" }}>🔥 {overallDaysLogged} active days</div>
+            <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#312e81" }}>{user.name}</div>
+            <div className="vouch-serif" style={{ fontSize: "0.78rem", fontStyle: "italic", color: "#6366f1" }}>
+              🔥 {overallDaysLogged} glowing days
+            </div>
           </div>
           <button
             type="button"
             onClick={handleLogout}
             style={{
-              background: "rgba(248, 113, 113, 0.12)",
-              border: "1px solid rgba(248, 113, 113, 0.3)",
-              color: "#fca5a5",
+              background: "rgba(255, 255, 255, 0.7)",
+              border: "1px solid rgba(129, 140, 248, 0.3)",
+              color: "#4f46e5",
               fontSize: "0.74rem",
               fontWeight: 600,
-              padding: "0.35rem 0.65rem",
-              borderRadius: 8,
+              padding: "0.35rem 0.7rem",
+              borderRadius: 9,
               cursor: "pointer",
             }}
           >
@@ -721,66 +764,72 @@ export default function Home() {
       </aside>
 
       {/* MAIN CONTENT */}
-      <main style={{ flex: 1, padding: "2rem 2.25rem 4rem", maxWidth: 880, width: "100%" }}>
+      <main style={{ flex: 1, padding: "2.25rem 2.5rem 4rem", maxWidth: 900, width: "100%" }}>
         {/* Page Header */}
         <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "1.75rem", flexWrap: "wrap", gap: "1rem" }}>
           <div>
-            <div style={{ fontSize: "0.78rem", color: "#38bdf8", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Week: {activeWeekLabel}
+            <div style={{ fontSize: "0.76rem", color: "#6366f1", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em" }}>
+              Week of {activeWeekLabel}
             </div>
-            <h1 style={{ fontSize: "1.75rem", fontWeight: 800, margin: "0.2rem 0 0" }}>
+            <h1 className="vouch-serif" style={{ fontSize: "2.15rem", fontStyle: "italic", fontWeight: 700, margin: "0.15rem 0 0", color: "#312e81" }}>
               {NAV_ITEMS.find((n) => n.id === view)?.label}
             </h1>
+            <p className="vouch-serif" style={{ fontStyle: "italic", color: "#64748b", fontSize: "0.95rem", margin: "0.25rem 0 0" }}>
+              {dailyQuirk}
+            </p>
           </div>
           <div style={{ display: "flex", gap: "0.75rem" }}>
-            <div style={{ background: "rgba(15, 23, 42, 0.75)", border: "1px solid rgba(148, 163, 184, 0.18)", borderRadius: 12, padding: "0.55rem 0.95rem", textAlign: "center" }}>
-              <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#4ade80" }}>{formatDuration(totalWeekMinutes)}</div>
-              <div style={{ fontSize: "0.68rem", color: "#94a3b8", textTransform: "uppercase" }}>This Week</div>
+            <div className="vouch-glass" style={{ borderRadius: 16, padding: "0.65rem 1.15rem", textAlign: "center" }}>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "#4f46e5" }}>{formatDuration(totalWeekMinutes)}</div>
+              <div style={{ fontSize: "0.68rem", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>This Week</div>
             </div>
-            <div style={{ background: "rgba(15, 23, 42, 0.75)", border: "1px solid rgba(148, 163, 184, 0.18)", borderRadius: 12, padding: "0.55rem 0.95rem", textAlign: "center" }}>
-              <div style={{ fontSize: "1.15rem", fontWeight: 800, color: "#38bdf8" }}>{weekLogs.length}</div>
-              <div style={{ fontSize: "0.68rem", color: "#94a3b8", textTransform: "uppercase" }}>Sessions</div>
+            <div className="vouch-glass" style={{ borderRadius: 16, padding: "0.65rem 1.15rem", textAlign: "center" }}>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "#7c3aed" }}>{weekLogs.length}</div>
+              <div style={{ fontSize: "0.68rem", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>Sessions</div>
             </div>
           </div>
         </header>
 
-        {/* --- SPORT STREAKS CARDS (Shown on Overview & Sport Streaks) --- */}
+        {/* --- SPORT STREAKS CARDS --- */}
         {(view === "overview" || view === "sports") && (
-          <section style={{ marginBottom: "1.75rem" }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: "0 0 0.75rem", color: "#e2e8f0" }}>
-              Sport-by-Sport Streaks &amp; Time
+          <section style={{ marginBottom: "1.85rem" }}>
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.85rem", color: "#4338ca", letterSpacing: "0.02em" }}>
+              Your Sport Streaks &amp; Time ✨
             </h2>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: "0.85rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))", gap: "0.9rem" }}>
               {sportStats.map((st) => {
                 const meta = SPORT_META[st.sport];
                 return (
                   <div
                     key={st.sport}
+                    className="vouch-glass"
                     style={{
-                      background: "rgba(15, 23, 42, 0.78)",
+                      borderRadius: 20,
+                      padding: "1.15rem 1.2rem",
                       border: `1px solid ${meta.border}`,
-                      borderRadius: 16,
-                      padding: "1.1rem",
                     }}
                   >
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                      <span style={{ fontWeight: 700, fontSize: "0.98rem", color: meta.color }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
+                      <span style={{ fontWeight: 700, fontSize: "1rem", color: "#312e81" }}>
                         {meta.emoji} {meta.label}
                       </span>
-                      <span style={{ fontSize: "0.75rem", fontWeight: 700, padding: "0.2rem 0.55rem", borderRadius: 999, background: meta.bg, color: meta.color }}>
-                        🔥 {st.weekStreak}w streak
+                      <span style={{ fontSize: "0.72rem", fontWeight: 700, padding: "0.22rem 0.6rem", borderRadius: 999, background: meta.bg, color: meta.color }}>
+                        🔥 {st.weekStreak}w
                       </span>
+                    </div>
+                    <div className="vouch-serif" style={{ fontSize: "0.76rem", fontStyle: "italic", color: "#6366f1", marginBottom: "0.85rem" }}>
+                      {meta.quirk}
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
                       <div>
-                        <div style={{ fontSize: "0.7rem", color: "#64748b" }}>This Week</div>
-                        <div style={{ fontSize: "1rem", fontWeight: 800 }}>
+                        <div style={{ fontSize: "0.68rem", color: "#64748b", fontWeight: 600 }}>THIS WEEK</div>
+                        <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "#312e81" }}>
                           {st.weekDays}d · {formatDuration(st.weekMinutes)}
                         </div>
                       </div>
                       <div>
-                        <div style={{ fontSize: "0.7rem", color: "#64748b" }}>All Time</div>
-                        <div style={{ fontSize: "1rem", fontWeight: 800, color: "#cbd5e1" }}>
+                        <div style={{ fontSize: "0.68rem", color: "#64748b", fontWeight: 600 }}>ALL TIME</div>
+                        <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "#4f46e5" }}>
                           {st.totalDays}d · {formatDuration(st.totalMinutes)}
                         </div>
                       </div>
@@ -792,35 +841,35 @@ export default function Home() {
           </section>
         )}
 
-        {/* --- VOICE / TEXT INPUT (Shown on Log & Routine) --- */}
+        {/* --- VOICE / TEXT INPUT --- */}
         {(view === "log" || view === "routine") && (
           <section
+            className="vouch-glass"
             style={{
-              background: "rgba(15, 23, 42, 0.75)",
-              border: "1px solid rgba(148, 163, 184, 0.16)",
-              borderRadius: 18,
-              padding: "1.25rem",
+              borderRadius: 22,
+              padding: "1.4rem",
               marginBottom: "1.5rem",
             }}
           >
             <form onSubmit={handleTextSubmit}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.6rem", flexWrap: "wrap", gap: "0.5rem" }}>
-                <label style={{ fontSize: "0.9rem", fontWeight: 600, color: "#cbd5e1" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem", flexWrap: "wrap", gap: "0.5rem" }}>
+                <label className="vouch-serif" style={{ fontSize: "1.05rem", fontStyle: "italic", fontWeight: 600, color: "#312e81" }}>
                   {mode === "routine"
-                    ? `Build routine for ${activeWeekLabel}`
-                    : `Log workout for ${activeWeekLabel}`}
+                    ? `Manifest your routine for ${activeWeekLabel} ✨`
+                    : `Tell me how you moved today (English / Hinglish) 🎙️`}
                 </label>
                 {mode === "log" && (
                   <select
                     value={selectedLogDay}
                     onChange={(e) => setSelectedLogDay(e.target.value)}
                     style={{
-                      background: "rgba(2, 6, 23, 0.8)",
-                      border: "1px solid rgba(148, 163, 184, 0.25)",
-                      color: "#e2e8f0",
-                      borderRadius: 8,
-                      padding: "0.3rem 0.6rem",
+                      background: "rgba(255, 255, 255, 0.88)",
+                      border: "1px solid rgba(129, 140, 248, 0.35)",
+                      color: "#312e81",
+                      borderRadius: 10,
+                      padding: "0.35rem 0.7rem",
                       fontSize: "0.82rem",
+                      fontWeight: 600,
                     }}
                   >
                     {DAYS.map((d) => (
@@ -838,32 +887,33 @@ export default function Home() {
                 rows={3}
                 style={{
                   width: "100%",
-                  padding: "0.85rem 1rem",
-                  borderRadius: 12,
-                  border: "1px solid rgba(148, 163, 184, 0.2)",
-                  background: "rgba(2, 6, 23, 0.65)",
-                  color: "#f8fafc",
+                  padding: "0.9rem 1.05rem",
+                  borderRadius: 14,
+                  border: "1px solid rgba(129, 140, 248, 0.3)",
+                  background: "rgba(255, 255, 255, 0.85)",
+                  color: "#1e1b4b",
                   fontSize: "0.95rem",
                   boxSizing: "border-box",
                   outline: "none",
                 }}
               />
 
-              <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.85rem", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.95rem", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   onClick={toggleRecording}
                   disabled={loading}
+                  className={recording ? "" : "vouch-btn-indigo"}
                   style={{
-                    flex: "1 1 160px",
-                    padding: "0.75rem 1.2rem",
-                    borderRadius: 12,
+                    flex: "1 1 170px",
+                    padding: "0.8rem 1.25rem",
+                    borderRadius: 13,
                     border: "none",
                     cursor: "pointer",
                     fontWeight: 700,
                     background: recording
-                      ? "linear-gradient(135deg, #ef4444, #dc2626)"
-                      : "linear-gradient(135deg, #6366f1, #8b5cf6)",
+                      ? "linear-gradient(135deg, #f43f5e, #e11d48)"
+                      : undefined,
                     color: "#fff",
                   }}
                 >
@@ -873,29 +923,29 @@ export default function Home() {
                   type="submit"
                   disabled={loading || recording}
                   style={{
-                    flex: "1 1 160px",
-                    padding: "0.75rem 1.2rem",
-                    borderRadius: 12,
-                    border: "none",
+                    flex: "1 1 170px",
+                    padding: "0.8rem 1.25rem",
+                    borderRadius: 13,
+                    border: "1px solid rgba(99, 102, 241, 0.3)",
                     cursor: "pointer",
                     fontWeight: 700,
-                    background: "linear-gradient(135deg, #22c55e, #16a34a)",
-                    color: "#052e16",
+                    background: "rgba(255, 255, 255, 0.9)",
+                    color: "#4338ca",
                   }}
                 >
-                  {loading ? "Processing..." : "Run from Text →"}
+                  {loading ? "Working magic..." : "Run from Text →"}
                 </button>
               </div>
             </form>
 
             {transcript && (
-              <div style={{ marginTop: "0.9rem", fontSize: "0.86rem", color: "#bae6fd" }}>
-                <strong>Heard:</strong> <em>&ldquo;{transcript}&rdquo;</em>
+              <div style={{ marginTop: "0.9rem", padding: "0.65rem 0.9rem", borderRadius: 11, background: "rgba(99, 102, 241, 0.08)", fontSize: "0.86rem", color: "#4338ca" }}>
+                <strong>Heard:</strong> <em className="vouch-serif">&ldquo;{transcript}&rdquo;</em>
               </div>
             )}
             {error && (
-              <div style={{ marginTop: "0.9rem", fontSize: "0.86rem", color: "#fca5a5" }}>
-                <strong>Error:</strong> {error}
+              <div style={{ marginTop: "0.9rem", fontSize: "0.86rem", color: "#e11d48" }}>
+                <strong>Oops:</strong> {error}
               </div>
             )}
           </section>
@@ -904,76 +954,77 @@ export default function Home() {
         {/* Confirm Log Card */}
         {mode === "log" && pendingLog && (
           <section
+            className="vouch-glass"
             style={{
               marginBottom: "1.5rem",
-              padding: "1.25rem",
-              background: "rgba(15, 23, 42, 0.9)",
-              border: "1px solid rgba(56, 189, 248, 0.45)",
-              borderRadius: 16,
+              padding: "1.3rem",
+              borderRadius: 18,
+              border: "1px solid rgba(99, 102, 241, 0.45)",
             }}
           >
-            <div style={{ fontWeight: 700, color: "#38bdf8", marginBottom: "0.6rem" }}>
-              Confirm Log for {selectedLogDay}
+            <div className="vouch-serif" style={{ fontWeight: 700, fontStyle: "italic", color: "#4f46e5", fontSize: "1.08rem", marginBottom: "0.55rem" }}>
+              Look at you go! Confirm for {selectedLogDay} ✨
             </div>
-            <div style={{ fontSize: "0.95rem", marginBottom: "0.9rem" }}>
+            <div style={{ fontSize: "0.96rem", marginBottom: "0.95rem", color: "#1e1b4b" }}>
               {SPORT_META[pendingLog.sport]?.emoji} <strong>{SPORT_META[pendingLog.sport]?.label}</strong> ·{" "}
               {pendingLog.duration_minutes} mins — {pendingLog.details?.summary}
             </div>
             <button
               type="button"
               onClick={confirmLog}
+              className="vouch-btn-indigo"
               style={{
                 width: "100%",
-                padding: "0.75rem",
-                borderRadius: 10,
+                padding: "0.8rem",
+                borderRadius: 12,
                 border: "none",
-                background: "#22c55e",
-                color: "#052e16",
                 fontWeight: 700,
                 cursor: "pointer",
               }}
             >
-              Save Workout Log
+              Lock It In &amp; Save Log 💅
             </button>
           </section>
         )}
 
         {/* --- WEEKLY ROUTINE LIST --- */}
         {(view === "routine" || view === "overview") && (
-          <section style={{ marginBottom: "1.75rem" }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: "0 0 0.75rem" }}>
-              Weekly Routine ({activeWeekLabel})
+          <section style={{ marginBottom: "1.85rem" }}>
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.8rem", color: "#4338ca" }}>
+              Weekly Routine · {activeWeekLabel}
             </h2>
             {!currentRoutine || currentRoutine.length === 0 ? (
-              <div style={{ padding: "1.1rem", borderRadius: 14, background: "rgba(15, 23, 42, 0.55)", border: "1px solid rgba(148, 163, 184, 0.14)", color: "#94a3b8", fontSize: "0.9rem" }}>
-                No routine built for this week yet. Go to <strong>Weekly Routine</strong> in the sidebar to speak or type your plan.
+              <div className="vouch-glass" style={{ padding: "1.2rem", borderRadius: 16, color: "#64748b", fontSize: "0.9rem" }}>
+                <span className="vouch-serif" style={{ fontStyle: "italic", color: "#4f46e5" }}>A blank canvas!</span>{" "}
+                Hop into <strong>Weekly Routine</strong> in the sidebar to speak or type your plan 🗓️
               </div>
             ) : (
-              <div style={{ display: "grid", gap: "0.55rem" }}>
+              <div style={{ display: "grid", gap: "0.6rem" }}>
                 {currentRoutine.map((item) => {
                   const meta = item.sport ? SPORT_META[item.sport] : null;
                   const logged = weekLogs.some((l) => l.dayName === item.day);
                   return (
                     <div
                       key={item.day}
+                      className="vouch-glass"
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        padding: "0.8rem 1rem",
-                        borderRadius: 12,
-                        background: logged ? "rgba(34, 197, 94, 0.1)" : "rgba(30, 41, 59, 0.55)",
-                        border: `1px solid ${logged ? "rgba(74, 222, 128, 0.35)" : "rgba(148, 163, 184, 0.14)"}`,
+                        padding: "0.85rem 1.15rem",
+                        borderRadius: 15,
+                        border: logged ? "1px solid rgba(99, 102, 241, 0.45)" : "1px solid rgba(129, 140, 248, 0.2)",
+                        background: logged ? "rgba(238, 242, 255, 0.88)" : undefined,
                       }}
                     >
                       <div>
-                        <span style={{ fontWeight: 700 }}>{item.day}</span>{" "}
-                        <span style={{ color: "#94a3b8", fontSize: "0.86rem" }}>
-                          — {item.is_rest_day ? "Rest Day" : item.session_name}
+                        <span style={{ fontWeight: 700, color: "#312e81" }}>{item.day}</span>{" "}
+                        <span className="vouch-serif" style={{ color: "#64748b", fontStyle: "italic", fontSize: "0.9rem" }}>
+                          — {item.is_rest_day ? "Rest & glow up" : item.session_name}
                         </span>
                       </div>
-                      <span style={{ fontSize: "0.78rem", fontWeight: 600, color: meta ? meta.color : "#94a3b8" }}>
-                        {logged ? "✅ Done · " : ""}
+                      <span style={{ fontSize: "0.78rem", fontWeight: 700, color: meta ? meta.color : "#818cf8" }}>
+                        {logged ? "✅ Slayed · " : ""}
                         {item.is_rest_day ? "💤 Protected" : `${meta?.emoji} ${meta?.label} · ${item.minutes}m`}
                       </span>
                     </div>
@@ -986,32 +1037,32 @@ export default function Home() {
 
         {/* --- RECENT WORKOUT LOGS --- */}
         {(view === "overview" || view === "log") && weekLogs.length > 0 && (
-          <section style={{ marginBottom: "1.75rem" }}>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: "0 0 0.75rem" }}>
-              Logged Workouts ({activeWeekLabel})
+          <section style={{ marginBottom: "1.85rem" }}>
+            <h2 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "0 0 0.8rem", color: "#4338ca" }}>
+              Logged Workouts · {activeWeekLabel}
             </h2>
-            <div style={{ display: "grid", gap: "0.55rem" }}>
+            <div style={{ display: "grid", gap: "0.6rem" }}>
               {weekLogs.map((log) => {
                 const meta = SPORT_META[log.sport];
                 return (
                   <div
                     key={log.id}
+                    className="vouch-glass"
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
                       gap: "0.75rem",
-                      padding: "0.85rem 1rem",
-                      borderRadius: 12,
-                      background: "rgba(30, 41, 59, 0.55)",
-                      border: "1px solid rgba(148, 163, 184, 0.15)",
+                      padding: "0.9rem 1.1rem",
+                      borderRadius: 15,
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: "0.94rem" }}>
-                        {meta?.emoji} {meta?.label} · {log.duration_minutes}m ({log.dayName})
+                      <div style={{ fontWeight: 700, fontSize: "0.94rem", color: "#312e81" }}>
+                        {meta?.emoji} {meta?.label} · {log.duration_minutes}m{" "}
+                        <span style={{ fontWeight: 500, color: "#6366f1" }}>({log.dayName})</span>
                       </div>
-                      <div style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
+                      <div className="vouch-serif" style={{ fontSize: "0.84rem", fontStyle: "italic", color: "#64748b" }}>
                         {log.details?.summary} · {log.timestamp}
                       </div>
                     </div>
@@ -1020,13 +1071,13 @@ export default function Home() {
                         type="button"
                         onClick={() => toggleVouch(log.id)}
                         style={{
-                          padding: "0.35rem 0.7rem",
+                          padding: "0.38rem 0.78rem",
                           borderRadius: 999,
-                          border: `1px solid ${log.vouched ? "rgba(74, 222, 128, 0.5)" : "rgba(148, 163, 184, 0.25)"}`,
-                          background: log.vouched ? "rgba(34, 197, 94, 0.16)" : "transparent",
-                          color: log.vouched ? "#4ade80" : "#cbd5e1",
+                          border: `1px solid ${log.vouched ? "rgba(99, 102, 241, 0.5)" : "rgba(129, 140, 248, 0.3)"}`,
+                          background: log.vouched ? "rgba(99, 102, 241, 0.14)" : "rgba(255,255,255,0.7)",
+                          color: log.vouched ? "#4f46e5" : "#475569",
                           fontSize: "0.76rem",
-                          fontWeight: 600,
+                          fontWeight: 700,
                           cursor: "pointer",
                         }}
                       >
@@ -1037,11 +1088,11 @@ export default function Home() {
                         onClick={() => deleteLog(log.id)}
                         title="Delete log"
                         style={{
-                          padding: "0.35rem 0.55rem",
-                          borderRadius: 8,
-                          border: "1px solid rgba(248, 113, 113, 0.25)",
-                          background: "rgba(127, 29, 29, 0.2)",
-                          color: "#fca5a5",
+                          padding: "0.38rem 0.6rem",
+                          borderRadius: 9,
+                          border: "1px solid rgba(244, 63, 94, 0.25)",
+                          background: "rgba(255, 241, 242, 0.85)",
+                          color: "#e11d48",
                           fontSize: "0.76rem",
                           cursor: "pointer",
                         }}
@@ -1059,29 +1110,30 @@ export default function Home() {
         {/* --- BUDDY & DARES --- */}
         {view === "buddy" && (
           <section
+            className="vouch-glass"
             style={{
-              background: "rgba(15, 23, 42, 0.78)",
-              border: "1px solid rgba(167, 139, 250, 0.3)",
-              borderRadius: 18,
-              padding: "1.35rem",
+              borderRadius: 22,
+              padding: "1.5rem",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1.15rem" }}>
               <div>
-                <div style={{ fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.08em", color: "#a78bfa", fontWeight: 700 }}>
-                  Accountability Buddy
+                <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#6366f1", fontWeight: 700 }}>
+                  Accountability Buddy 🤝
                 </div>
                 <input
                   value={buddyName}
                   onChange={(e) => setBuddyName(e.target.value)}
+                  className="vouch-serif"
                   style={{
-                    marginTop: "0.25rem",
-                    background: "rgba(2, 6, 23, 0.7)",
-                    border: "1px solid rgba(148, 163, 184, 0.2)",
-                    color: "#f8fafc",
-                    borderRadius: 8,
-                    padding: "0.4rem 0.65rem",
-                    fontSize: "0.98rem",
+                    marginTop: "0.3rem",
+                    background: "rgba(255, 255, 255, 0.9)",
+                    border: "1px solid rgba(129, 140, 248, 0.35)",
+                    color: "#312e81",
+                    borderRadius: 11,
+                    padding: "0.45rem 0.8rem",
+                    fontSize: "1.05rem",
+                    fontStyle: "italic",
                     fontWeight: 700,
                   }}
                 />
@@ -1089,13 +1141,12 @@ export default function Home() {
               <button
                 type="button"
                 onClick={borrowDare}
+                className="vouch-btn-indigo"
                 style={{
-                  padding: "0.6rem 1rem",
-                  borderRadius: 10,
-                  border: "1px solid rgba(167, 139, 250, 0.45)",
-                  background: "rgba(167, 139, 250, 0.14)",
-                  color: "#ddd6fe",
-                  fontWeight: 600,
+                  padding: "0.68rem 1.15rem",
+                  borderRadius: 12,
+                  border: "none",
+                  fontWeight: 700,
                   cursor: "pointer",
                 }}
               >
@@ -1103,13 +1154,13 @@ export default function Home() {
               </button>
             </div>
 
-            {activeDare && (
+            {activeDare ? (
               <div
                 style={{
-                  padding: "1rem",
-                  borderRadius: 12,
-                  background: activeDare.status === "completed" ? "rgba(34, 197, 94, 0.12)" : "rgba(167, 139, 250, 0.1)",
-                  border: `1px solid ${activeDare.status === "completed" ? "rgba(74, 222, 128, 0.35)" : "rgba(167, 139, 250, 0.3)"}`,
+                  padding: "1.1rem 1.2rem",
+                  borderRadius: 15,
+                  background: activeDare.status === "completed" ? "rgba(238, 242, 255, 0.9)" : "rgba(255, 255, 255, 0.8)",
+                  border: `1px solid ${activeDare.status === "completed" ? "rgba(99, 102, 241, 0.45)" : "rgba(139, 92, 246, 0.35)"}`,
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -1118,11 +1169,11 @@ export default function Home() {
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 700 }}>
-                    {activeDare.status === "completed" ? "✅ Completed: " : "🔥 Active Dare: "}
+                  <div style={{ fontWeight: 700, color: "#312e81" }}>
+                    {activeDare.status === "completed" ? "✨ Completed: " : "🔥 Active Dare: "}
                     {activeDare.title}
                   </div>
-                  <div style={{ fontSize: "0.84rem", color: "#cbd5e1", marginTop: 2 }}>
+                  <div className="vouch-serif" style={{ fontSize: "0.88rem", fontStyle: "italic", color: "#64748b", marginTop: 2 }}>
                     {activeDare.description}
                   </div>
                 </div>
@@ -1130,20 +1181,23 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={completeDare}
+                    className="vouch-btn-indigo"
                     style={{
-                      padding: "0.5rem 0.95rem",
-                      borderRadius: 8,
+                      padding: "0.52rem 1rem",
+                      borderRadius: 10,
                       border: "none",
-                      background: "#22c55e",
-                      color: "#052e16",
                       fontWeight: 700,
                       cursor: "pointer",
                     }}
                   >
-                    Mark Done
+                    Mark Done ✓
                   </button>
                 )}
               </div>
+            ) : (
+              <p className="vouch-serif" style={{ fontStyle: "italic", color: "#64748b", margin: 0, fontSize: "0.92rem" }}>
+                No active dare yet — miss a day? Borrow a dare and keep the streak glowing ✨
+              </p>
             )}
           </section>
         )}
