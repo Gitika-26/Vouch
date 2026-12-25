@@ -341,8 +341,21 @@ export default function Home() {
         setUser(profile);
         await loadUserData(profile);
       }
-    } catch (err: unknown) {
-      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+    
+    const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (signUpErr) throw signUpErr;
+        if (!data.user) throw new Error("Check your email to confirm your account.");
+
+        if (!data.session) {
+          throw new Error("Account created! Check your email to confirm, then Sign In.");
+        }
+        
+    } catch (err: any) {
+      console.error("AUTH ERROR:", err);
+      setAuthError(err?.message || JSON.stringify(err));
     } finally {
       setAuthLoading(false);
     }
