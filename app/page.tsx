@@ -171,6 +171,7 @@ export default function Home() {
   const [buddyLogs, setBuddyLogs] = useState<LoggedWorkout[]>([]);
   const [buddyStatus, setBuddyStatus] = useState("");
   const [customDareTitle, setCustomDareTitle] = useState("");
+  const [weeklyGoalOverride, setWeeklyGoalOverride] = useState<number | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -355,6 +356,19 @@ export default function Home() {
   const totalWeekMinutes = weekLogs.reduce((s, l) => s + (Number(l.duration_minutes) || 0), 0);
   const overallDaysLogged = new Set(logs.map((l) => `${l.weekId}_${l.dayName}`)).size;
   const activeWeekLabel = weeks.find((w) => w.id === selectedWeekId)?.label || "";
+
+  const plannedRoutineDays = useMemo(() => {
+    if (!currentRoutine || currentRoutine.length === 0) return 4;
+    const active = currentRoutine.filter((d) => !d.is_rest_day).length;
+    return active > 0 ? active : 4;
+  }, [currentRoutine]);
+
+  const weeklyGoal = weeklyGoalOverride ?? plannedRoutineDays;
+  const completedGoalDays = useMemo(
+    () => new Set(weekLogs.map((l) => l.dayName)).size,
+    [weekLogs]
+  );
+  const progressPct = Math.min(100, Math.round((completedGoalDays / Math.max(1, weeklyGoal)) * 100));
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -1044,6 +1058,178 @@ export default function Home() {
               </div>
             </div>
           </header>
+
+          {(view === "overview" || view === "routine") && (
+            <section
+              className="vouch-glass"
+              style={{
+                borderRadius: 22,
+                padding: "1.35rem 1.5rem",
+                marginBottom: "1.75rem",
+                border: "1px solid rgba(122, 14, 36, 0.22)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                  marginBottom: "0.85rem",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.1em",
+                      color: "#9e1b35",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Weekly Goal Tracker
+                  </div>
+                  <div
+                    className="vouch-serif"
+                    style={{
+                      fontSize: "1.25rem",
+                      fontStyle: "italic",
+                      fontWeight: 700,
+                      color: "#5c0818",
+                      marginTop: 2,
+                    }}
+                  >
+                    {progressPct >= 100
+                      ? "Goal crushed — you are in your era! ✨"
+                      : `${completedGoalDays} of ${weeklyGoal} days glowing this week`}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#7a4a54" }}>
+                    Target:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWeeklyGoalOverride(Math.max(1, weeklyGoal - 1))}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      border: "1px solid rgba(122, 14, 36, 0.25)",
+                      background: "rgba(255, 253, 249, 0.9)",
+                      color: "#7a0e24",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    −
+                  </button>
+                  <span
+                    style={{
+                      minWidth: 24,
+                      textAlign: "center",
+                      fontWeight: 800,
+                      color: "#5c0818",
+                      fontSize: "0.95rem",
+                    }}
+                  >
+                    {weeklyGoal}d
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWeeklyGoalOverride(Math.min(7, weeklyGoal + 1))}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      border: "1px solid rgba(122, 14, 36, 0.25)",
+                      background: "rgba(255, 253, 249, 0.9)",
+                      color: "#7a0e24",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    +
+                  </button>
+                  <span
+                    style={{
+                      marginLeft: "0.35rem",
+                      fontSize: "0.82rem",
+                      fontWeight: 800,
+                      color: "#7a0e24",
+                      padding: "0.24rem 0.65rem",
+                      borderRadius: 999,
+                      background: "rgba(122, 14, 36, 0.1)",
+                    }}
+                  >
+                    {progressPct}%
+                  </span>
+                </div>
+              </div>
+
+              {/* Glowing Burgundy Progress Bar */}
+              <div
+                style={{
+                  width: "100%",
+                  height: 14,
+                  borderRadius: 999,
+                  background: "rgba(122, 14, 36, 0.1)",
+                  overflow: "hidden",
+                  boxShadow: "inset 0 1px 3px rgba(92, 8, 24, 0.12)",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progressPct}%`,
+                    height: "100%",
+                    borderRadius: 999,
+                    background: "linear-gradient(90deg, #7a0e24 0%, #be3e58 100%)",
+                    boxShadow: "0 0 14px rgba(158, 27, 53, 0.45)",
+                    transition: "width 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+                  }}
+                />
+              </div>
+
+              {/* Mini Day Pills */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(7, 1fr)",
+                  gap: "0.4rem",
+                  marginTop: "0.85rem",
+                }}
+              >
+                {DAYS.map((day) => {
+                  const done = weekLogs.some((l) => l.dayName === day);
+                  return (
+                    <div
+                      key={day}
+                      style={{
+                        textAlign: "center",
+                        padding: "0.35rem 0.2rem",
+                        borderRadius: 10,
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        background: done
+                          ? "linear-gradient(135deg, #7a0e24, #9e1b35)"
+                          : "rgba(255, 253, 249, 0.8)",
+                        color: done ? "#fffdf7" : "#7a4a54",
+                        border: done
+                          ? "1px solid transparent"
+                          : "1px solid rgba(122, 14, 36, 0.14)",
+                        boxShadow: done ? "0 4px 10px -2px rgba(122, 14, 36, 0.3)" : "none",
+                      }}
+                    >
+                      {day.slice(0, 3)} {done ? "✓" : ""}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {(view === "overview" || view === "sports") && (
             <section style={{ marginBottom: "1.85rem" }}>
