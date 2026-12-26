@@ -172,6 +172,8 @@ export default function Home() {
   const [buddyStatus, setBuddyStatus] = useState("");
   const [customDareTitle, setCustomDareTitle] = useState("");
   const [weeklyGoalOverride, setWeeklyGoalOverride] = useState<number | null>(null);
+  const [editingDay, setEditingDay] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<RoutineDay | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -473,6 +475,28 @@ export default function Home() {
   function completeDare() {
     if (!activeDare) return;
     setActiveDare({ ...activeDare, status: "completed" });
+  }
+
+  function startEditRoutineDay(item: RoutineDay) {
+    setEditingDay(item.day);
+    setEditDraft({ ...item });
+  }
+
+  function saveEditRoutineDay() {
+    if (!editDraft || !editingDay) return;
+    setRoutinesByWeek((prev) => ({
+      ...prev,
+      [selectedWeekId]: (prev[selectedWeekId] || []).map((d) =>
+        d.day === editingDay ? editDraft : d
+      ),
+    }));
+    setEditingDay(null);
+    setEditDraft(null);
+  }
+
+  function cancelEditRoutineDay() {
+    setEditingDay(null);
+    setEditDraft(null);
   }
 
   async function loadBuddy(targetHandle = buddyHandle) {
@@ -1424,6 +1448,141 @@ export default function Home() {
                   {currentRoutine.map((item) => {
                     const meta = item.sport ? SPORT_META[item.sport] : null;
                     const logged = weekLogs.some((l) => l.dayName === item.day);
+                    const isEditing = editingDay === item.day && editDraft !== null;
+
+                    if (isEditing && editDraft) {
+                      return (
+                        <div
+                          key={item.day}
+                          className="vouch-glass"
+                          style={{
+                            padding: "1rem 1.15rem",
+                            borderRadius: 15,
+                            border: "1px solid rgba(122, 14, 36, 0.45)",
+                            display: "grid",
+                            gap: "0.75rem",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                            <span style={{ fontWeight: 700, color: "#5c0818" }}>{item.day}</span>
+                            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 600, color: "#7a0e24", cursor: "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={editDraft.is_rest_day}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    is_rest_day: e.target.checked,
+                                    sport: e.target.checked ? null : editDraft.sport || "gym",
+                                  })
+                                }
+                              />
+                              Rest Day
+                            </label>
+                          </div>
+
+                          {!editDraft.is_rest_day && (
+                            <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+                              <select
+                                value={editDraft.sport || "gym"}
+                                onChange={(e) =>
+                                  setEditDraft({ ...editDraft, sport: e.target.value as Sport })
+                                }
+                                style={{
+                                  padding: "0.5rem 0.7rem",
+                                  borderRadius: 10,
+                                  border: "1px solid rgba(122, 14, 36, 0.28)",
+                                  background: "rgba(255, 253, 249, 0.95)",
+                                  color: "#5c0818",
+                                  fontSize: "0.84rem",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {SPORTS.map((s) => (
+                                  <option key={s} value={s}>
+                                    {SPORT_META[s].emoji} {SPORT_META[s].label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <input
+                                value={editDraft.session_name}
+                                onChange={(e) =>
+                                  setEditDraft({ ...editDraft, session_name: e.target.value })
+                                }
+                                placeholder="Session name (e.g. Upper Body)"
+                                style={{
+                                  flex: "1 1 160px",
+                                  padding: "0.5rem 0.75rem",
+                                  borderRadius: 10,
+                                  border: "1px solid rgba(122, 14, 36, 0.28)",
+                                  background: "rgba(255, 253, 249, 0.95)",
+                                  color: "#3d0814",
+                                  fontSize: "0.84rem",
+                                }}
+                              />
+
+                              <input
+                                type="number"
+                                min={5}
+                                max={300}
+                                value={editDraft.minutes}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    minutes: Math.max(5, Number(e.target.value) || 0),
+                                  })
+                                }
+                                style={{
+                                  width: 78,
+                                  padding: "0.5rem 0.65rem",
+                                  borderRadius: 10,
+                                  border: "1px solid rgba(122, 14, 36, 0.28)",
+                                  background: "rgba(255, 253, 249, 0.95)",
+                                  color: "#3d0814",
+                                  fontSize: "0.84rem",
+                                }}
+                              />
+                            </div>
+                          )}
+
+                          <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              onClick={cancelEditRoutineDay}
+                              style={{
+                                padding: "0.4rem 0.85rem",
+                                borderRadius: 9,
+                                border: "1px solid rgba(122, 14, 36, 0.24)",
+                                background: "rgba(255, 253, 249, 0.9)",
+                                color: "#7a4a54",
+                                fontSize: "0.78rem",
+                                fontWeight: 600,
+                                cursor: "pointer",
+                              }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={saveEditRoutineDay}
+                              className="vouch-btn-wine"
+                              style={{
+                                padding: "0.4rem 0.95rem",
+                                borderRadius: 9,
+                                border: "none",
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                cursor: "pointer",
+                              }}
+                            >
+                              Save ✓
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={item.day}
@@ -1432,6 +1591,7 @@ export default function Home() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          gap: "0.75rem",
                           padding: "0.85rem 1.15rem",
                           borderRadius: 15,
                           border: logged ? "1px solid rgba(122, 14, 36, 0.42)" : "1px solid rgba(122, 14, 36, 0.14)",
@@ -1444,10 +1604,29 @@ export default function Home() {
                             — {item.is_rest_day ? "Rest & glow up" : item.session_name}
                           </span>
                         </div>
-                        <span style={{ fontSize: "0.78rem", fontWeight: 700, color: meta ? meta.color : "#9e1b35" }}>
-                          {logged ? "✅ Slayed · " : ""}
-                          {item.is_rest_day ? "💤 Protected" : `${meta?.emoji} ${meta?.label} · ${item.minutes}m`}
-                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                          <span style={{ fontSize: "0.78rem", fontWeight: 700, color: meta ? meta.color : "#9e1b35" }}>
+                            {logged ? "✅ Slayed · " : ""}
+                            {item.is_rest_day ? "💤 Protected" : `${meta?.emoji} ${meta?.label} · ${item.minutes}m`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => startEditRoutineDay(item)}
+                            title={`Edit ${item.day}`}
+                            style={{
+                              padding: "0.28rem 0.62rem",
+                              borderRadius: 8,
+                              border: "1px solid rgba(122, 14, 36, 0.22)",
+                              background: "rgba(255, 253, 249, 0.85)",
+                              color: "#7a0e24",
+                              fontSize: "0.72rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
