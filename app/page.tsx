@@ -174,6 +174,7 @@ export default function Home() {
   const [weeklyGoalOverride, setWeeklyGoalOverride] = useState<number | null>(null);
   const [editingDay, setEditingDay] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<RoutineDay | null>(null);
+  const [recapCopied, setRecapCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -371,6 +372,43 @@ export default function Home() {
     [weekLogs]
   );
   const progressPct = Math.min(100, Math.round((completedGoalDays / Math.max(1, weeklyGoal)) * 100));
+
+  const vouchedCount = useMemo(
+    () => weekLogs.filter((l) => l.vouched).length,
+    [weekLogs]
+  );
+
+  const topSportStat = useMemo(() => {
+    const played = sportStats.filter((s) => s.weekMinutes > 0);
+    if (played.length === 0) return null;
+    return played.reduce((best, curr) =>
+      curr.weekMinutes > best.weekMinutes ? curr : best
+    );
+  }, [sportStats]);
+
+  const bestStreak = useMemo(
+    () => Math.max(0, ...sportStats.map((s) => s.weekStreak)),
+    [sportStats]
+  );
+
+  function copyRecapText() {
+    const topLabel = topSportStat
+      ? `${SPORT_META[topSportStat.sport].emoji} ${SPORT_META[topSportStat.sport].label} (${formatDuration(topSportStat.weekMinutes)})`
+      : "Just getting started ✨";
+    const summary = [
+      `Vouch. Weekly Recap — ${activeWeekLabel}`,
+      `Total Time: ${formatDuration(totalWeekMinutes)}`,
+      `Sessions: ${weekLogs.length} · Goal: ${progressPct}% (${completedGoalDays}/${weeklyGoal}d)`,
+      `Top Sport: ${topLabel}`,
+      `Best Streak: ${bestStreak}w · Vouched: ${vouchedCount}`,
+      `"${dailyQuirk}"`,
+    ].join("\n");
+
+    navigator.clipboard?.writeText(summary).then(() => {
+      setRecapCopied(true);
+      setTimeout(() => setRecapCopied(false), 2000);
+    });
+  }
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -1251,6 +1289,193 @@ export default function Home() {
                     </div>
                   );
                 })}
+              </div>
+            </section>
+          )}
+
+          {view === "overview" && (
+            <section
+              style={{
+                position: "relative",
+                overflow: "hidden",
+                borderRadius: 24,
+                padding: "1.65rem 1.85rem",
+                marginBottom: "1.85rem",
+                background:
+                  "linear-gradient(135deg, #5c0818 0%, #7a0e24 55%, #9e1b35 100%)",
+                color: "#fffdf7",
+                boxShadow:
+                  "0 18px 42px -12px rgba(92, 8, 24, 0.52), inset 0 1px 0 rgba(255, 253, 247, 0.22)",
+              }}
+            >
+              {/* Soft decorative glow */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: -60,
+                  right: -40,
+                  width: 220,
+                  height: 220,
+                  borderRadius: "999px",
+                  background:
+                    "radial-gradient(circle, rgba(255, 253, 247, 0.18) 0%, transparent 70%)",
+                  pointerEvents: "none",
+                }}
+              />
+
+              <div
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  flexWrap: "wrap",
+                  gap: "1rem",
+                  marginBottom: "1.25rem",
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: "0.7rem",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.14em",
+                      color: "rgba(255, 253, 247, 0.78)",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Weekly Recap Card · {activeWeekLabel}
+                  </div>
+                  <div
+                    className="vouch-serif"
+                    style={{
+                      fontSize: "1.65rem",
+                      fontStyle: "italic",
+                      fontWeight: 700,
+                      marginTop: "0.2rem",
+                    }}
+                  >
+                    {user.name}&apos;s Highlight Reel ✨
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={copyRecapText}
+                  style={{
+                    padding: "0.5rem 1rem",
+                    borderRadius: 999,
+                    border: "1px solid rgba(255, 253, 247, 0.35)",
+                    background: recapCopied
+                      ? "#fffdf7"
+                      : "rgba(255, 253, 247, 0.14)",
+                    color: recapCopied ? "#5c0818" : "#fffdf7",
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    backdropFilter: "blur(8px)",
+                    transition: "all 0.2s ease",
+                  }}
+                >
+                  {recapCopied ? "Copied! ✓" : "Copy Recap 📋"}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  position: "relative",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                  gap: "0.85rem",
+                  marginBottom: "1.15rem",
+                }}
+              >
+                <div
+                  style={{
+                    padding: "0.85rem 1rem",
+                    borderRadius: 16,
+                    background: "rgba(255, 253, 247, 0.1)",
+                    border: "1px solid rgba(255, 253, 247, 0.16)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.66rem", textTransform: "uppercase", letterSpacing: "0.08em", opacity: 0.78, fontWeight: 700 }}>
+                    Total Time
+                  </div>
+                  <div style={{ fontSize: "1.35rem", fontWeight: 800, marginTop: 3 }}>
+                    {formatDuration(totalWeekMinutes)}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "0.85rem 1rem",
+                    borderRadius: 16,
+                    background: "rgba(255, 253, 247, 0.1)",
+                    border: "1px solid rgba(255, 253, 247, 0.16)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.66rem", textTransform: "uppercase", letterSpacing: "0.08em", opacity: 0.78, fontWeight: 700 }}>
+                    Top Sport
+                  </div>
+                  <div style={{ fontSize: "1.1rem", fontWeight: 800, marginTop: 5 }}>
+                    {topSportStat
+                      ? `${SPORT_META[topSportStat.sport].emoji} ${SPORT_META[topSportStat.sport].label}`
+                      : "—"}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "0.85rem 1rem",
+                    borderRadius: 16,
+                    background: "rgba(255, 253, 247, 0.1)",
+                    border: "1px solid rgba(255, 253, 247, 0.16)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.66rem", textTransform: "uppercase", letterSpacing: "0.08em", opacity: 0.78, fontWeight: 700 }}>
+                    Best Streak
+                  </div>
+                  <div style={{ fontSize: "1.35rem", fontWeight: 800, marginTop: 3 }}>
+                    🔥 {bestStreak}w
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: "0.85rem 1rem",
+                    borderRadius: 16,
+                    background: "rgba(255, 253, 247, 0.1)",
+                    border: "1px solid rgba(255, 253, 247, 0.16)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.66rem", textTransform: "uppercase", letterSpacing: "0.08em", opacity: 0.78, fontWeight: 700 }}>
+                    Vouched
+                  </div>
+                  <div style={{ fontSize: "1.35rem", fontWeight: 800, marginTop: 3 }}>
+                    🤝 {vouchedCount}/{weekLogs.length}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: "0.82rem",
+                  borderTop: "1px solid rgba(255, 253, 247, 0.16)",
+                  paddingTop: "0.8rem",
+                  opacity: 0.9,
+                }}
+              >
+                <span className="vouch-serif" style={{ fontStyle: "italic" }}>
+                  &ldquo;{dailyQuirk}&rdquo;
+                </span>
+                <span style={{ fontWeight: 700, letterSpacing: "0.04em" }}>
+                  Vouch. · @{user.handle}
+                </span>
               </div>
             </section>
           )}
