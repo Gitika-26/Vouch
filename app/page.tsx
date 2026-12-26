@@ -96,13 +96,6 @@ const DAILY_QUIRKS = [
   "tiny habits, big main-character plot twists ✨",
 ];
 
-const DARE_POOL = [
-  { title: "50 Pushups Today", description: "Break it into sets, put on a banger playlist, save your streak 🔥" },
-  { title: "20-Min Sunset Walk", description: "Fresh air, zero doomscrolling, just vibes & steps 🌅" },
-  { title: "2-Minute Plank", description: "Shaking means it's working. Cumulative time totally counts ⏱️" },
-  { title: "30 Jumping Jacks + 20 Squats", description: "A 3-minute reset to prove you showed up today ⚡" },
-];
-
 function getWeekMonday(date: Date): Date {
   const d = new Date(date);
   const day = d.getDay();
@@ -173,6 +166,11 @@ export default function Home() {
   });
   const [activeDare, setActiveDare] = useState<Dare | null>(null);
   const [buddyName, setBuddyName] = useState("Aarav");
+  const [buddyHandle, setBuddyHandle] = useState("");
+  const [buddyProfile, setBuddyProfile] = useState<{ name: string; handle: string } | null>(null);
+  const [buddyLogs, setBuddyLogs] = useState<LoggedWorkout[]>([]);
+  const [buddyStatus, setBuddyStatus] = useState("");
+  const [customDareTitle, setCustomDareTitle] = useState("");
   const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -231,6 +229,7 @@ export default function Home() {
           setLogs(saved.logs || []);
           setActiveDare(saved.activeDare || null);
           setBuddyName(saved.buddyName || "Aarav");
+          setBuddyHandle(saved.buddyHandle || "");
         } else {
           setWeeks(defaultWeeks);
           setSelectedWeekId(defaultWeeks[0].id);
@@ -263,12 +262,12 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           handle: user.handle,
-          data: { weeks, routinesByWeek, logs, activeDare, buddyName },
+          data: { weeks, routinesByWeek, logs, activeDare, buddyName, buddyHandle },
         }),
       }).catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
-  }, [user, hydrated, weeks, routinesByWeek, logs, activeDare, buddyName]);
+  }, [user, hydrated, weeks, routinesByWeek, logs, activeDare, buddyName, buddyHandle]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -307,6 +306,9 @@ export default function Home() {
     setLogs([]);
     setRoutinesByWeek({});
     setActiveDare(null);
+    setBuddyProfile(null);
+    setBuddyLogs([]);
+    setBuddyStatus("");
     setPin("");
   }
 
@@ -454,20 +456,66 @@ export default function Home() {
     setLogs((prev) => prev.filter((l) => l.id !== id));
   }
 
-  function borrowDare() {
-    const pick = DARE_POOL[Math.floor(Math.random() * DARE_POOL.length)];
-    setActiveDare({
-      id: Date.now().toString(),
-      title: pick.title,
-      description: pick.description,
-      fromBuddy: buddyName,
-      status: "active",
-    });
-  }
-
   function completeDare() {
     if (!activeDare) return;
     setActiveDare({ ...activeDare, status: "completed" });
+  }
+
+  async function loadBuddy(targetHandle = buddyHandle) {
+    const clean = targetHandle.trim().toLowerCase().replace(/^@/, "");
+    if (!clean) return;
+    setBuddyStatus("Looking up @" + clean + "...");
+    try {
+      const res = await fetch(`/api/buddy?handle=${encodeURIComponent(clean)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Buddy not found");
+      setBuddyProfile(json.buddy);
+      setBuddyName(json.buddy.name);
+      setBuddyHandle(json.buddy.handle);
+      setBuddyLogs(json.logs || []);
+      setBuddyStatus("");
+    } catch (err: unknown) {
+      setBuddyProfile(null);
+      setBuddyLogs([]);
+      setBuddyStatus(err instanceof Error ? err.message : "Could not find buddy");
+    }
+  }
+
+  async function vouchBuddyLog(logId: string) {
+    if (!buddyProfile || !user) return;
+    setBuddyLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, vouched: true } : l)));
+    await fetch("/api/buddy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "vouch",
+        targetHandle: buddyProfile.handle,
+        fromName: user.name,
+        logId,
+      }),
+    });
+  }
+
+  async function sendDareToBuddy(e: React.FormEvent) {
+    e.preventDefault();
+    if (!buddyProfile || !user || !customDareTitle.trim()) return;
+    const res = await fetch("/api/buddy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "dare",
+        targetHandle: buddyProfile.handle,
+        fromName: user.name,
+        dare: {
+          title: customDareTitle.trim(),
+          description: `Sent live by ${user.name} (@${user.handle})`,
+        },
+      }),
+    });
+    if (res.ok) {
+      setBuddyStatus(`Sent "${customDareTitle.trim()}" to @${buddyProfile.handle}! ✨`);
+      setCustomDareTitle("");
+    }
   }
 
   if (!authChecked) return null;
@@ -1294,59 +1342,55 @@ export default function Home() {
           )}
 
           {view === "buddy" && (
-            <section className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1.15rem" }}>
-                <div>
-                  <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", fontWeight: 700 }}>
-                    Accountability Buddy 🤝
-                  </div>
+            <section style={{ display: "grid", gap: "1.25rem" }}>
+              {/* Pair Buddy Card */}
+              <div className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
+                <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", fontWeight: 700, marginBottom: "0.5rem" }}>
+                  Pair by Handle 🤝
+                </div>
+                <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
                   <input
-                    value={buddyName}
-                    onChange={(e) => setBuddyName(e.target.value)}
-                    className="vouch-serif"
+                    value={buddyHandle}
+                    onChange={(e) => setBuddyHandle(e.target.value)}
+                    placeholder="Enter buddy handle (e.g. aarav)"
                     style={{
-                      marginTop: "0.3rem",
-                      background: "rgba(255, 253, 249, 0.95)",
+                      flex: "1 1 200px",
+                      padding: "0.72rem 1rem",
+                      borderRadius: 12,
                       border: "1px solid rgba(122, 14, 36, 0.28)",
-                      color: "#5c0818",
-                      borderRadius: 11,
-                      padding: "0.45rem 0.8rem",
-                      fontSize: "1.05rem",
-                      fontStyle: "italic",
-                      fontWeight: 700,
+                      background: "rgba(255, 253, 249, 0.95)",
+                      color: "#3d0814",
+                      fontSize: "0.92rem",
                     }}
                   />
+                  <button
+                    type="button"
+                    onClick={() => loadBuddy()}
+                    className="vouch-btn-wine"
+                    style={{ padding: "0.72rem 1.3rem", borderRadius: 12, border: "none", fontWeight: 700, cursor: "pointer" }}
+                  >
+                    Connect &amp; Refresh
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={borrowDare}
-                  className="vouch-btn-wine"
-                  style={{ padding: "0.68rem 1.15rem", borderRadius: 12, border: "none", fontWeight: 700, cursor: "pointer" }}
-                >
-                  ⚡ Borrow a Dare from {buddyName}
-                </button>
+                {buddyStatus && (
+                  <div style={{ marginTop: "0.65rem", fontSize: "0.84rem", color: "#7a0e24", fontWeight: 500 }}>
+                    {buddyStatus}
+                  </div>
+                )}
               </div>
 
-              {activeDare ? (
-                <div
-                  style={{
-                    padding: "1.1rem 1.2rem",
-                    borderRadius: 15,
-                    background: activeDare.status === "completed" ? "rgba(122, 14, 36, 0.08)" : "rgba(255, 253, 249, 0.9)",
-                    border: `1px solid ${activeDare.status === "completed" ? "rgba(122, 14, 36, 0.38)" : "rgba(158, 27, 53, 0.28)"}`,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "1rem",
-                    flexWrap: "wrap",
-                  }}
-                >
+              {/* Your Active Dare (Received) */}
+              {activeDare && (
+                <div className="vouch-glass" style={{ borderRadius: 20, padding: "1.25rem 1.4rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
                   <div>
-                    <div style={{ fontWeight: 700, color: "#5c0818" }}>
-                      {activeDare.status === "completed" ? "✨ Completed: " : "🔥 Active Dare: "}
+                    <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", fontWeight: 700 }}>
+                      Dare from {activeDare.fromBuddy}
+                    </div>
+                    <div style={{ fontWeight: 700, color: "#5c0818", fontSize: "1.02rem", marginTop: 2 }}>
+                      {activeDare.status === "completed" ? "✨ Completed: " : "🔥 "}
                       {activeDare.title}
                     </div>
-                    <div className="vouch-serif" style={{ fontSize: "0.88rem", fontStyle: "italic", color: "#7a4a54", marginTop: 2 }}>
+                    <div className="vouch-serif" style={{ fontSize: "0.86rem", fontStyle: "italic", color: "#7a4a54" }}>
                       {activeDare.description}
                     </div>
                   </div>
@@ -1361,10 +1405,109 @@ export default function Home() {
                     </button>
                   )}
                 </div>
-              ) : (
-                <p className="vouch-serif" style={{ fontStyle: "italic", color: "#7a4a54", margin: 0, fontSize: "0.92rem" }}>
-                  No active dare yet — miss a day? Borrow a dare and keep the streak glowing ✨
-                </p>
+              )}
+
+              {/* Connected Buddy Feed + Send Dare */}
+              {buddyProfile && (
+                <div className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
+                    <div>
+                      <div className="vouch-serif" style={{ fontSize: "1.3rem", fontStyle: "italic", fontWeight: 700, color: "#5c0818" }}>
+                        {buddyProfile.name}&apos;s Feed
+                      </div>
+                      <div style={{ fontSize: "0.76rem", color: "#9e1b35" }}>@{buddyProfile.handle}</div>
+                    </div>
+                  </div>
+
+                  {/* Send Real Dare Form */}
+                  <form onSubmit={sendDareToBuddy} style={{ display: "flex", gap: "0.6rem", marginBottom: "1.25rem", flexWrap: "wrap" }}>
+                    <input
+                      value={customDareTitle}
+                      onChange={(e) => setCustomDareTitle(e.target.value)}
+                      placeholder={`Send a dare to ${buddyProfile.name} (e.g. 50 squats!)`}
+                      style={{
+                        flex: "1 1 200px",
+                        padding: "0.65rem 0.9rem",
+                        borderRadius: 11,
+                        border: "1px solid rgba(122, 14, 36, 0.25)",
+                        background: "rgba(255, 253, 249, 0.95)",
+                        color: "#3d0814",
+                        fontSize: "0.88rem",
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        padding: "0.65rem 1.1rem",
+                        borderRadius: 11,
+                        border: "1px solid rgba(122, 14, 36, 0.3)",
+                        background: "rgba(122, 14, 36, 0.1)",
+                        color: "#7a0e24",
+                        fontWeight: 700,
+                        fontSize: "0.84rem",
+                        cursor: "pointer",
+                      }}
+                    >
+                      Send Dare ⚡
+                    </button>
+                  </form>
+
+                  {/* Buddy Workouts List */}
+                  {buddyLogs.length === 0 ? (
+                    <p className="vouch-serif" style={{ fontStyle: "italic", color: "#7a4a54", margin: 0, fontSize: "0.9rem" }}>
+                      {buddyProfile.name} hasn&apos;t logged any workouts yet — send a dare to get them moving!
+                    </p>
+                  ) : (
+                    <div style={{ display: "grid", gap: "0.6rem" }}>
+                      {buddyLogs.slice(0, 6).map((log) => {
+                        const meta = SPORT_META[log.sport];
+                        return (
+                          <div
+                            key={log.id}
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: "0.75rem",
+                              padding: "0.85rem 1rem",
+                              borderRadius: 14,
+                              background: "rgba(255, 253, 249, 0.9)",
+                              border: "1px solid rgba(122, 14, 36, 0.14)",
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "#5c0818" }}>
+                                {meta?.emoji} {meta?.label} · {log.duration_minutes}m{" "}
+                                <span style={{ fontWeight: 500, color: "#9e1b35" }}>({log.dayName})</span>
+                              </div>
+                              <div className="vouch-serif" style={{ fontSize: "0.82rem", fontStyle: "italic", color: "#7a4a54" }}>
+                                {log.details?.summary}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={log.vouched}
+                              onClick={() => vouchBuddyLog(log.id)}
+                              className={log.vouched ? "" : "vouch-btn-wine"}
+                              style={{
+                                padding: "0.4rem 0.85rem",
+                                borderRadius: 999,
+                                border: log.vouched ? "1px solid rgba(122, 14, 36, 0.35)" : "none",
+                                background: log.vouched ? "rgba(122, 14, 36, 0.1)" : undefined,
+                                color: log.vouched ? "#7a0e24" : "#fffdf7",
+                                fontSize: "0.76rem",
+                                fontWeight: 700,
+                                cursor: log.vouched ? "default" : "pointer",
+                              }}
+                            >
+                              {log.vouched ? "✓ Vouched" : "Vouch 🤝"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           )}
