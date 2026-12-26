@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { supabase } from "@/lib/supabase";
 
 type Mode = "routine" | "log";
 type View = "overview" | "routine" | "log" | "sports" | "buddy";
@@ -22,13 +21,10 @@ interface ParsedLog {
   confidence: number;
 }
 
-interface LoggedWorkout {
+interface LoggedWorkout extends ParsedLog {
   id: string;
   dayName: string;
   weekId: string;
-  sport: Sport;
-  duration_minutes: number;
-  details: { summary: string; sets_or_distance?: string };
   timestamp: string;
   vouched: boolean;
 }
@@ -47,10 +43,8 @@ interface WeekMeta {
 }
 
 interface UserProfile {
-  id: string;
   name: string;
   handle: string;
-  buddy_id: string | null;
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -136,15 +130,21 @@ function formatDuration(mins: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
+function getDefaultWeeks(): WeekMeta[] {
+  const thisMonday = getWeekMonday(new Date());
+  const lastMonday = new Date(thisMonday);
+  lastMonday.setDate(thisMonday.getDate() - 7);
+  return [makeWeekMeta(thisMonday), makeWeekMeta(lastMonday)];
+}
+
 export default function Home() {
-  // Supabase Auth state
+  // Handle + PIN Auth state
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [loginName, setLoginName] = useState("");
   const [loginHandle, setLoginHandle] = useState("");
+  const [pin, setPin] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -163,7 +163,7 @@ export default function Home() {
   const [transcript, setTranscript] = useState("");
   const [error, setError] = useState("");
 
-  // Account data (from Supabase)
+  // Account data (synced with Upstash Redis via /api/sync)
   const [routinesByWeek, setRoutinesByWeek] = useState<Record<string, RoutineDay[]>>({});
   const [logs, setLogs] = useState<LoggedWorkout[]>([]);
   const [pendingLog, setPendingLog] = useState<ParsedLog | null>(null);
@@ -173,6 +173,7 @@ export default function Home() {
   });
   const [activeDare, setActiveDare] = useState<Dare | null>(null);
   const [buddyName, setBuddyName] = useState("Aarav");
+  const [hydrated, setHydrated] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -197,97 +198,77 @@ export default function Home() {
     };
   }, []);
 
-  // Load user's Supabase data
-  async function loadUserData(profile: UserProfile) {
-    const thisMonday = getWeekMonday(new Date());
-    const lastMonday = new Date(thisMonday);
-    lastMonday.setDate(thisMonday.getDate() - 7);
-    const baseWeeks = [makeWeekMeta(thisMonday), makeWeekMeta(lastMonday)];
-
-    const [routinesRes, logsRes, daresRes] = await Promise.all([
-      supabase.from("routines").select("*").eq("user_id", profile.id),
-      supabase
-        .from("workout_logs")
-        .select("*")
-        .eq("user_id", profile.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("dares")
-        .select("*")
-        .eq("to_user_id", profile.id)
-        .order("created_at", { ascending: false })
-        .limit(1),
-    ]);
-
-    const routineMap: Record<string, RoutineDay[]> = {};
-    const weekIdSet = new Set(baseWeeks.map((w) => w.id));
-
-    (routinesRes.data || []).forEach((r) => {
-      routineMap[r.week_id] = (r.days as RoutineDay[]) || [];
-      weekIdSet.add(r.week_id);
-    });
-
-    const mappedLogs: LoggedWorkout[] = (logsRes.data || []).map((l) => {
-      weekIdSet.add(l.week_id);
-      return {
-        id: l.id,
-        dayName: l.day_name,
-        weekId: l.week_id,
-        sport: l.sport as Sport,
-        duration_minutes: l.duration_minutes,
-        details: { summary: l.summary, sets_or_distance: l.sets_or_distance || undefined },
-        timestamp: new Date(l.created_at).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        vouched: Boolean(l.vouched),
-      };
-    });
-
-    const allWeeks = Array.from(weekIdSet)
-      .sort((a, b) => (a < b ? 1 : -1))
-      .map((id) => makeWeekMeta(new Date(id + "T00:00:00")));
-
-    setWeeks(allWeeks);
-    setSelectedWeekId((prev) => prev || allWeeks[0].id);
-    setRoutinesByWeek(routineMap);
-    setLogs(mappedLogs);
-
-    if (daresRes.data && daresRes.data.length > 0) {
-      const d = daresRes.data[0];
-      setActiveDare({
-        id: d.id,
-        title: d.title,
-        description: d.description || "",
-        fromBuddy: buddyName,
-        status: d.status,
-      });
-    } else {
-      setActiveDare(null);
-    }
-  }
-
-  // Check existing Supabase session on mount
+  // Load user session from localStorage (just the profile, data comes from Redis)
   useEffect(() => {
-    async function initAuth() {
-      const { data } = await supabase.auth.getSession();
-      const authUser = data.session?.user;
-      if (authUser) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", authUser.id)
-          .single();
-
-        if (profile) {
-          setUser(profile);
-          await loadUserData(profile);
-        }
-      }
+    try {
+      const saved = localStorage.getItem("vouch_current_user");
+      if (saved) setUser(JSON.parse(saved));
+    } catch {
+      // ignore
+    } finally {
       setAuthChecked(true);
     }
-    initAuth();
   }, []);
+
+  // Fetch user data from /api/sync (Upstash Redis)
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+
+    async function fetchData() {
+      const defaultWeeks = getDefaultWeeks();
+      try {
+        const res = await fetch(`/api/sync?handle=${encodeURIComponent(user!.handle)}`);
+        const json = await res.json();
+        if (cancelled) return;
+
+        const saved = json?.data;
+        if (saved) {
+          const loadedWeeks = saved.weeks?.length ? saved.weeks : defaultWeeks;
+          setWeeks(loadedWeeks);
+          setSelectedWeekId(loadedWeeks[0].id);
+          setRoutinesByWeek(saved.routinesByWeek || {});
+          setLogs(saved.logs || []);
+          setActiveDare(saved.activeDare || null);
+          setBuddyName(saved.buddyName || "Aarav");
+        } else {
+          setWeeks(defaultWeeks);
+          setSelectedWeekId(defaultWeeks[0].id);
+          setRoutinesByWeek({});
+          setLogs([]);
+          setActiveDare(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setWeeks(defaultWeeks);
+          setSelectedWeekId(defaultWeeks[0].id);
+        }
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    }
+
+    fetchData();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // Auto-save user data to /api/sync (Upstash Redis) whenever state changes
+  useEffect(() => {
+    if (!user || !hydrated) return;
+    const timer = setTimeout(() => {
+      fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          handle: user.handle,
+          data: { weeks, routinesByWeek, logs, activeDare, buddyName },
+        }),
+      }).catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [user, hydrated, weeks, routinesByWeek, logs, activeDare, buddyName]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -295,80 +276,38 @@ export default function Home() {
     setAuthLoading(true);
 
     try {
-      if (authMode === "signup") {
-        const cleanName = loginName.trim();
-        const cleanHandle =
-          loginHandle.trim().replace(/^@/, "") ||
-          cleanName.toLowerCase().replace(/[^a-z0-9]/g, "") +
-            Math.floor(Math.random() * 100);
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: authMode,
+          name: loginName,
+          handle: loginHandle,
+          pin,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Authentication failed");
 
-        const { data, error: signUpErr } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-        if (signUpErr) throw signUpErr;
-        if (!data.user) throw new Error("Check your email to confirm your account.");
-
-        const newProfile: UserProfile = {
-          id: data.user.id,
-          name: cleanName || "Vouch Member",
-          handle: cleanHandle,
-          buddy_id: null,
-        };
-
-        const { error: profErr } = await supabase.from("profiles").insert(newProfile);
-        if (profErr) throw profErr;
-
-        setUser(newProfile);
-        await loadUserData(newProfile);
-      } else {
-        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (signInErr) throw signInErr;
-
-        const { data: profile, error: profErr } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", data.user.id)
-          .single();
-
-        if (profErr || !profile) {
-          throw new Error("Profile not found for this account.");
-        }
-
-        setUser(profile);
-        await loadUserData(profile);
-      }
-    
-    const { data, error: signUpErr } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-        if (signUpErr) throw signUpErr;
-        if (!data.user) throw new Error("Check your email to confirm your account.");
-
-        if (!data.session) {
-          throw new Error("Account created! Check your email to confirm, then Sign In.");
-        }
-        
-    } catch (err: any) {
-      console.error("AUTH ERROR:", err);
-      setAuthError(err?.message || JSON.stringify(err));
+      const profile: UserProfile = json.user;
+      localStorage.setItem("vouch_current_user", JSON.stringify(profile));
+      setHydrated(false);
+      setUser(profile);
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
       setAuthLoading(false);
     }
   }
 
-  async function handleLogout() {
-    await supabase.auth.signOut();
+  function handleLogout() {
+    localStorage.removeItem("vouch_current_user");
     setUser(null);
+    setHydrated(false);
     setLogs([]);
     setRoutinesByWeek({});
     setActiveDare(null);
-    setEmail("");
-    setPassword("");
+    setPin("");
   }
 
   function addNewWeek() {
@@ -437,19 +376,8 @@ export default function Home() {
       if (!res.ok) throw new Error(data.error || "Something went wrong");
 
       setTranscript(data.transcript || "");
-      if (mode === "routine" && user) {
+      if (mode === "routine") {
         const days: RoutineDay[] = data.parsed?.days || [];
-        const { error: upErr } = await supabase.from("routines").upsert(
-          {
-            user_id: user.id,
-            week_id: selectedWeekId,
-            days,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id,week_id" }
-        );
-        if (upErr) throw upErr;
-
         setRoutinesByWeek((prev) => ({
           ...prev,
           [selectedWeekId]: days,
@@ -502,92 +430,44 @@ export default function Home() {
     }
   }
 
-  async function confirmLog() {
-    if (!pendingLog || !user) return;
-    const { data, error: insErr } = await supabase
-      .from("workout_logs")
-      .insert({
-        user_id: user.id,
-        week_id: selectedWeekId,
-        day_name: selectedLogDay,
-        sport: pendingLog.sport,
-        duration_minutes: pendingLog.duration_minutes,
-        summary: pendingLog.details?.summary || "",
-        sets_or_distance: pendingLog.details?.sets_or_distance || null,
-        confidence: pendingLog.confidence ?? 0.95,
-        vouched: false,
-      })
-      .select()
-      .single();
-
-    if (insErr) {
-      setError(insErr.message);
-      return;
-    }
-
+  function confirmLog() {
+    if (!pendingLog) return;
     const newEntry: LoggedWorkout = {
-      id: data.id,
-      dayName: data.day_name,
-      weekId: data.week_id,
-      sport: data.sport as Sport,
-      duration_minutes: data.duration_minutes,
-      details: { summary: data.summary, sets_or_distance: data.sets_or_distance || undefined },
-      timestamp: new Date(data.created_at).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      vouched: Boolean(data.vouched),
+      ...pendingLog,
+      id: Date.now().toString(),
+      dayName: selectedLogDay,
+      weekId: selectedWeekId,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      vouched: false,
     };
     setLogs((prev) => [newEntry, ...prev]);
     setPendingLog(null);
   }
 
-  async function toggleVouch(id: string) {
-    const target = logs.find((l) => l.id === id);
-    if (!target) return;
-    const nextVal = !target.vouched;
-    setLogs((prev) => prev.map((l) => (l.id === id ? { ...l, vouched: nextVal } : l)));
-    await supabase.from("workout_logs").update({ vouched: nextVal }).eq("id", id);
+  function toggleVouch(id: string) {
+    setLogs((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, vouched: !l.vouched } : l))
+    );
   }
 
-  async function deleteLog(id: string) {
+  function deleteLog(id: string) {
     setLogs((prev) => prev.filter((l) => l.id !== id));
-    await supabase.from("workout_logs").delete().eq("id", id);
   }
 
-  async function borrowDare() {
-    if (!user) return;
+  function borrowDare() {
     const pick = DARE_POOL[Math.floor(Math.random() * DARE_POOL.length)];
-    const { data, error: dareErr } = await supabase
-      .from("dares")
-      .insert({
-        from_user_id: user.id,
-        to_user_id: user.id,
-        title: pick.title,
-        description: pick.description,
-        status: "active",
-      })
-      .select()
-      .single();
-
-    if (dareErr) {
-      setError(dareErr.message);
-      return;
-    }
-
     setActiveDare({
-      id: data.id,
-      title: data.title,
-      description: data.description || "",
+      id: Date.now().toString(),
+      title: pick.title,
+      description: pick.description,
       fromBuddy: buddyName,
       status: "active",
     });
   }
 
-  async function completeDare() {
+  function completeDare() {
     if (!activeDare) return;
     setActiveDare({ ...activeDare, status: "completed" });
-    await supabase.from("dares").update({ status: "completed" }).eq("id", activeDare.id);
   }
 
   if (!authChecked) return null;
@@ -660,7 +540,7 @@ export default function Home() {
     `}</style>
   );
 
-  // --- LOGIN / SIGNUP SCREEN ---
+  // --- HANDLE + PIN LOGIN SCREEN ---
   if (!user) {
     return (
       <div
@@ -741,63 +621,39 @@ export default function Home() {
 
           <form onSubmit={handleAuthSubmit} style={{ display: "grid", gap: "0.9rem" }}>
             {authMode === "signup" && (
-              <>
-                <div>
-                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
-                    Your Name ✨
-                  </label>
-                  <input
-                    required
-                    value={loginName}
-                    onChange={(e) => setLoginName(e.target.value)}
-                    placeholder="e.g. Gitika"
-                    style={{
-                      width: "100%",
-                      padding: "0.8rem 1rem",
-                      borderRadius: 14,
-                      border: "1px solid rgba(122, 14, 36, 0.28)",
-                      background: "rgba(255, 253, 249, 0.92)",
-                      color: "#3d0814",
-                      fontSize: "0.95rem",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
-                    Username / Handle
-                  </label>
-                  <input
-                    value={loginHandle}
-                    onChange={(e) => setLoginHandle(e.target.value)}
-                    placeholder="e.g. gitika26"
-                    style={{
-                      width: "100%",
-                      padding: "0.8rem 1rem",
-                      borderRadius: 14,
-                      border: "1px solid rgba(122, 14, 36, 0.28)",
-                      background: "rgba(255, 253, 249, 0.92)",
-                      color: "#3d0814",
-                      fontSize: "0.95rem",
-                      boxSizing: "border-box",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              </>
+              <div>
+                <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
+                  Your Name ✨
+                </label>
+                <input
+                  required
+                  value={loginName}
+                  onChange={(e) => setLoginName(e.target.value)}
+                  placeholder="e.g. Gitika"
+                  style={{
+                    width: "100%",
+                    padding: "0.8rem 1rem",
+                    borderRadius: 14,
+                    border: "1px solid rgba(122, 14, 36, 0.28)",
+                    background: "rgba(255, 253, 249, 0.92)",
+                    color: "#3d0814",
+                    fontSize: "0.95rem",
+                    boxSizing: "border-box",
+                    outline: "none",
+                  }}
+                />
+              </div>
             )}
 
             <div>
               <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
-                Email
+                Handle
               </label>
               <input
                 required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                value={loginHandle}
+                onChange={(e) => setLoginHandle(e.target.value)}
+                placeholder="e.g. gitika26"
                 style={{
                   width: "100%",
                   padding: "0.8rem 1rem",
@@ -814,15 +670,15 @@ export default function Home() {
 
             <div>
               <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 600, color: "#5c0818", marginBottom: "0.35rem" }}>
-                Password
+                4-Digit PIN
               </label>
               <input
                 required
                 type="password"
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                minLength={4}
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="••••"
                 style={{
                   width: "100%",
                   padding: "0.8rem 1rem",
