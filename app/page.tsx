@@ -50,6 +50,20 @@ interface UserProfile {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SPORTS: Sport[] = ["gym", "running", "cycling", "swimming"];
 
+const INDIAN_LANGUAGES: { code: string; label: string; native: string }[] = [
+  { code: "unknown", label: "Auto-Detect", native: "Any Indian Lang" },
+  { code: "en-IN", label: "English", native: "English (India)" },
+  { code: "hi-IN", label: "Hindi", native: "हिन्दी" },
+  { code: "bn-IN", label: "Bengali", native: "বাংলা" },
+  { code: "ta-IN", label: "Tamil", native: "தமிழ்" },
+  { code: "te-IN", label: "Telugu", native: "తెలుగు" },
+  { code: "kn-IN", label: "Kannada", native: "ಕನ್ನಡ" },
+  { code: "ml-IN", label: "Malayalam", native: "മലയാളം" },
+  { code: "mr-IN", label: "Marathi", native: "मराठी" },
+  { code: "gu-IN", label: "Gujarati", native: "ગુજરાતી" },
+  { code: "pa-IN", label: "Punjabi", native: "ਪੰਜਾਬੀ" },
+];
+
 const SPORT_META: Record<
   Sport,
   { label: string; emoji: string; color: string; bg: string; border: string; quirk: string }
@@ -148,12 +162,18 @@ export default function Home() {
   const [isSparking, setIsSparking] = useState(false);
   const sparkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Voice / Input state
+  // Voice / Sarvam 4-Model Pipeline State
   const [mode, setMode] = useState<Mode>("log");
+  const [language, setLanguage] = useState<string>("unknown");
+  const [detectedLang, setDetectedLang] = useState<string>("");
   const [text, setText] = useState("Aaj 45 minute gym, 3 sets bench press 60 kg");
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
+  const [englishTranslation, setEnglishTranslation] = useState("");
+  const [coachTip, setCoachTip] = useState("");
+  const [coachAudio, setCoachAudio] = useState<string | null>(null);
+  const [playingAudio, setPlayingAudio] = useState(false);
   const [error, setError] = useState("");
 
   // Account data (synced with Upstash Redis via /api/sync)
@@ -200,7 +220,7 @@ export default function Home() {
     };
   }, []);
 
-  // Load user session from localStorage (just the profile, data comes from Redis)
+  // Load user session from localStorage
   useEffect(() => {
     try {
       const saved = localStorage.getItem("vouch_current_user");
@@ -212,7 +232,7 @@ export default function Home() {
     }
   }, []);
 
-  // Fetch user data from /api/sync (Upstash Redis)
+  // Fetch user data from /api/sync
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -257,7 +277,7 @@ export default function Home() {
     };
   }, [user]);
 
-  // Auto-save user data to /api/sync (Upstash Redis) whenever state changes
+  // Auto-save user data to /api/sync
   useEffect(() => {
     if (!user || !hydrated) return;
     const timer = setTimeout(() => {
@@ -410,10 +430,25 @@ export default function Home() {
     });
   }
 
+  function playCoachAudio(base64Wav: string) {
+    try {
+      const audio = new Audio(`data:audio/wav;base64,${base64Wav}`);
+      setPlayingAudio(true);
+      audio.onended = () => setPlayingAudio(false);
+      audio.onerror = () => setPlayingAudio(false);
+      audio.play().catch(() => setPlayingAudio(false));
+    } catch {
+      setPlayingAudio(false);
+    }
+  }
+
   function switchMode(next: Mode) {
     setMode(next);
     setError("");
     setTranscript("");
+    setEnglishTranslation("");
+    setCoachTip("");
+    setCoachAudio(null);
     setPendingLog(null);
     setText(
       next === "routine"
@@ -426,12 +461,25 @@ export default function Home() {
     setLoading(true);
     setError("");
     setTranscript("");
+    setEnglishTranslation("");
+    setCoachTip("");
+    setCoachAudio(null);
     try {
+      formData.append("language", language);
       const res = await fetch("/api/voice", { method: "POST", body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong");
 
       setTranscript(data.transcript || "");
+      setDetectedLang(data.language || "");
+      if (data.englishText && data.englishText !== data.transcript) {
+        setEnglishTranslation(data.englishText);
+      }
+      if (data.coachTip) setCoachTip(data.coachTip);
+      if (data.coachAudio) {
+        setCoachAudio(data.coachAudio);
+      }
+
       if (mode === "routine") {
         const days: RoutineDay[] = data.parsed?.days || [];
         setRoutinesByWeek((prev) => ({
@@ -868,6 +916,9 @@ export default function Home() {
     { top: "32%", left: "51%", size: 9, delay: "110ms" },
   ];
 
+  const currentLangObj =
+    INDIAN_LANGUAGES.find((l) => l.code === language) || INDIAN_LANGUAGES[0];
+
   return (
     <div
       className="vouch-glow-bg"
@@ -891,7 +942,7 @@ export default function Home() {
           padding: "1.6rem 1.05rem",
           display: "flex",
           flexDirection: "column",
-          gap: "1.5rem",
+          gap: "1.35rem",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.65rem", padding: "0 0.45rem" }}>
@@ -917,6 +968,35 @@ export default function Home() {
             </div>
             <div style={{ fontSize: "0.72rem", color: "#9e1b35", fontWeight: 500 }}>@{user.handle}</div>
           </div>
+        </div>
+
+        {/* 10 Indian Languages Selector (Sarvam AI) */}
+        <div style={{ padding: "0 0.35rem" }}>
+          <div style={{ fontSize: "0.66rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", marginBottom: "0.35rem" }}>
+            Sarvam Language 🇮🇳
+          </div>
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "0.55rem 0.7rem",
+              borderRadius: 11,
+              border: "1px solid rgba(122, 14, 36, 0.28)",
+              background: "rgba(255, 253, 249, 0.94)",
+              color: "#5c0818",
+              fontSize: "0.82rem",
+              fontWeight: 600,
+              cursor: "pointer",
+              outline: "none",
+            }}
+          >
+            {INDIAN_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.label} — {lang.native}
+              </option>
+            ))}
+          </select>
         </div>
 
         <nav style={{ display: "grid", gap: "0.3rem" }}>
@@ -1100,7 +1180,7 @@ export default function Home() {
           <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "1.75rem", flexWrap: "wrap", gap: "1rem" }}>
             <div>
               <div style={{ fontSize: "0.76rem", color: "#9e1b35", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em" }}>
-                Week of {activeWeekLabel}
+                Week of {activeWeekLabel} · {currentLangObj.label}
               </div>
               <h1 className="vouch-serif" style={{ fontSize: "2.2rem", fontStyle: "italic", fontWeight: 700, margin: "0.15rem 0 0", color: "#5c0818" }}>
                 {NAV_ITEMS.find((n) => n.id === view)?.label}
@@ -1232,7 +1312,6 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Glowing Burgundy Progress Bar */}
               <div
                 style={{
                   width: "100%",
@@ -1255,7 +1334,6 @@ export default function Home() {
                 />
               </div>
 
-              {/* Mini Day Pills */}
               <div
                 style={{
                   display: "grid",
@@ -1308,7 +1386,6 @@ export default function Home() {
                   "0 18px 42px -12px rgba(92, 8, 24, 0.52), inset 0 1px 0 rgba(255, 253, 247, 0.22)",
               }}
             >
-              {/* Soft decorative glow */}
               <div
                 aria-hidden="true"
                 style={{
@@ -1536,8 +1613,8 @@ export default function Home() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem", flexWrap: "wrap", gap: "0.5rem" }}>
                   <label className="vouch-serif" style={{ fontSize: "1.08rem", fontStyle: "italic", fontWeight: 600, color: "#5c0818" }}>
                     {mode === "routine"
-                      ? `Manifest your routine for ${activeWeekLabel} ✨`
-                      : `Tell me how you moved today (English / Hinglish) 🎙️`}
+                      ? `Manifest your routine for ${activeWeekLabel} (${currentLangObj.label}) ✨`
+                      : `Speak or type in any Indian language (${currentLangObj.label}) 🎙️`}
                   </label>
                   {mode === "log" && (
                     <select
@@ -1596,7 +1673,7 @@ export default function Home() {
                       color: "#fffdf7",
                     }}
                   >
-                    {recording ? "⏹ Stop Recording" : "🎙️ Speak (Saaras v4)"}
+                    {recording ? "⏹ Stop Recording" : `🎙️ Speak (${currentLangObj.label})`}
                   </button>
                   <button
                     type="submit"
@@ -1612,16 +1689,66 @@ export default function Home() {
                       color: "#7a0e24",
                     }}
                   >
-                    {loading ? "Working magic..." : "Run from Text →"}
+                    {loading ? "Running Sarvam AI..." : "Run from Text →"}
                   </button>
                 </div>
               </form>
 
               {transcript && (
-                <div style={{ marginTop: "0.9rem", padding: "0.65rem 0.9rem", borderRadius: 11, background: "rgba(122, 14, 36, 0.07)", fontSize: "0.86rem", color: "#5c0818" }}>
-                  <strong>Heard:</strong> <em className="vouch-serif">&ldquo;{transcript}&rdquo;</em>
+                <div style={{ marginTop: "0.9rem", padding: "0.7rem 0.95rem", borderRadius: 12, background: "rgba(122, 14, 36, 0.07)", fontSize: "0.86rem", color: "#5c0818" }}>
+                  <strong>Saaras Heard ({detectedLang || currentLangObj.label}):</strong>{" "}
+                  <em className="vouch-serif">&ldquo;{transcript}&rdquo;</em>
+                  {englishTranslation && (
+                    <div style={{ marginTop: "0.35rem", fontSize: "0.82rem", color: "#7a4a54" }}>
+                      <strong>Mayura Translated:</strong> {englishTranslation}
+                    </div>
+                  )}
                 </div>
               )}
+
+              {coachTip && (
+                <div
+                  style={{
+                    marginTop: "0.85rem",
+                    padding: "0.85rem 1rem",
+                    borderRadius: 14,
+                    background: "linear-gradient(135deg, rgba(122,14,36,0.1), rgba(158,27,53,0.06))",
+                    border: "1px solid rgba(122, 14, 36, 0.25)",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "0.75rem",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ flex: "1 1 220px" }}>
+                    <div style={{ fontSize: "0.66rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35" }}>
+                      Sarvam Coach Tip ✨
+                    </div>
+                    <div className="vouch-serif" style={{ fontSize: "0.96rem", fontStyle: "italic", color: "#5c0818", marginTop: 2 }}>
+                      {coachTip}
+                    </div>
+                  </div>
+                  {coachAudio && (
+                    <button
+                      type="button"
+                      onClick={() => playCoachAudio(coachAudio)}
+                      className="vouch-btn-wine"
+                      style={{
+                        padding: "0.48rem 0.95rem",
+                        borderRadius: 999,
+                        border: "none",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {playingAudio ? "Speaking... 🔊" : "🔊 Hear Coach"}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {error && (
                 <div style={{ marginTop: "0.9rem", fontSize: "0.86rem", color: "#be123c" }}>
                   <strong>Oops:</strong> {error}
@@ -1933,7 +2060,6 @@ export default function Home() {
 
           {view === "buddy" && (
             <section style={{ display: "grid", gap: "1.25rem" }}>
-              {/* Pair Buddy Card */}
               <div className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
                 <div style={{ fontSize: "0.7rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "#9e1b35", fontWeight: 700, marginBottom: "0.5rem" }}>
                   Pair by Handle 🤝
@@ -1969,7 +2095,6 @@ export default function Home() {
                 )}
               </div>
 
-              {/* Your Active Dare (Received) */}
               {activeDare && (
                 <div className="vouch-glass" style={{ borderRadius: 20, padding: "1.25rem 1.4rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
                   <div>
@@ -1997,7 +2122,6 @@ export default function Home() {
                 </div>
               )}
 
-              {/* Connected Buddy Feed + Send Dare */}
               {buddyProfile && (
                 <div className="vouch-glass" style={{ borderRadius: 22, padding: "1.5rem" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
@@ -2009,7 +2133,6 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* Send Real Dare Form */}
                   <form onSubmit={sendDareToBuddy} style={{ display: "flex", gap: "0.6rem", marginBottom: "1.25rem", flexWrap: "wrap" }}>
                     <input
                       value={customDareTitle}
@@ -2042,7 +2165,6 @@ export default function Home() {
                     </button>
                   </form>
 
-                  {/* Buddy Workouts List */}
                   {buddyLogs.length === 0 ? (
                     <p className="vouch-serif" style={{ fontStyle: "italic", color: "#7a4a54", margin: 0, fontSize: "0.9rem" }}>
                       {buddyProfile.name} hasn&apos;t logged any workouts yet — send a dare to get them moving!

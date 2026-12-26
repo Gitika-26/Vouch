@@ -18,8 +18,21 @@ export interface ParsedLog {
   confidence: number;
 }
 
+const LANGUAGE_NAMES: Record<string, string> = {
+  "en-IN": "English",
+  "hi-IN": "Hindi",
+  "bn-IN": "Bengali",
+  "ta-IN": "Tamil",
+  "te-IN": "Telugu",
+  "kn-IN": "Kannada",
+  "ml-IN": "Malayalam",
+  "mr-IN": "Marathi",
+  "gu-IN": "Gujarati",
+  "pa-IN": "Punjabi",
+};
+
 const SYSTEM_PROMPTS: Record<VoiceMode, string> = {
-  routine: `You are Vouch's fitness routine parser. Convert the user's spoken goal (possibly code-mixed English/Hindi) into a strict 7-day JSON schedule.
+  routine: `You are Vouch's fitness routine parser. Convert the user's spoken goal (possibly code-mixed English or any Indian language) into a strict 7-day JSON schedule.
 Allowed sports: "gym", "running", "cycling", "swimming". Use null for rest days.
 Return ONLY valid JSON with no markdown, matching this exact shape:
 {
@@ -29,7 +42,7 @@ Return ONLY valid JSON with no markdown, matching this exact shape:
 }
 Include all 7 days from Monday to Sunday.`,
 
-  log: `You are Vouch's daily workout log parser. Convert the user's spoken workout log (possibly code-mixed English/Hindi like "Aaj 45 minute gym, 3 sets bench press 60 kg") into strict JSON.
+  log: `You are Vouch's daily workout log parser. Convert the user's spoken workout log (possibly code-mixed English or any Indian language like "Aaj 45 minute gym, 3 sets bench press 60 kg") into strict JSON.
 Allowed sports: "gym", "running", "cycling", "swimming".
 Return ONLY valid JSON with no markdown, matching this exact shape:
 {
@@ -37,15 +50,18 @@ Return ONLY valid JSON with no markdown, matching this exact shape:
   "duration_minutes": 45,
   "details": { "summary": "3 sets bench press 60 kg", "sets_or_distance": "3 sets x 60 kg" },
   "confidence": 0.95
-}`
+}`,
 };
 
-// Step 1: Saaras Speech-to-Text
-export async function transcribeAudio(audioBlob: Blob): Promise<string> {
+// 1. Saaras v4 — Speech-to-Text (10 Indian languages + auto-detect)
+export async function transcribeAudio(
+  audioBlob: Blob,
+  languageCode = "unknown"
+): Promise<{ transcript: string; languageCode: string }> {
   const formData = new FormData();
   formData.append("file", audioBlob, "recording.webm");
   formData.append("model", "saaras:v4");
-  formData.append("language_code", "unknown");
+  formData.append("language_code", languageCode || "unknown");
 
   const res = await fetch(`${SARVAM_BASE}/speech-to-text`, {
     method: "POST",
@@ -55,11 +71,49 @@ export async function transcribeAudio(audioBlob: Blob): Promise<string> {
 
   if (!res.ok) throw new Error(`Saaras STT failed: ${await res.text()}`);
   const data = await res.json();
-  console.log("SAARAS TRANSCRIPT:", data.transcript);
-  return data.transcript;
+  console.log("SAARAS TRANSCRIPT:", data.transcript, "LANG:", data.language_code);
+  return {
+    transcript: data.transcript || "",
+    languageCode: data.language_code || languageCode || "en-IN",
+  };
 }
 
-// Step 2: Sarvam 105B JSON Parser (with 2 retries)
+// 2. Mayura — Translation (any Indian language -> English for rock-solid JSON parsing)
+export async function translateToEnglish(
+  text: string,
+  sourceLanguageCode: string
+): Promise<string> {
+  if (!sourceLanguageCode || sourceLanguageCode === "en-IN" || sourceLanguageCode === "unknown") {
+    return text;
+  }
+  try {
+    const res = await fetch(`${SARVAM_BASE}/translate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": SARVAM_API_KEY,
+      },
+      body: JSON.stringify({
+        input: text,
+        source_language_code: sourceLanguageCode,
+        target_language_code: "en-IN",
+        model: "mayura:v1",
+        mode: "formal",
+      }),
+    });
+    if (!res.ok) {
+      console.warn("Mayura translate fallback:", await res.text());
+      return text;
+    }
+    const data = await res.json();
+    console.log("MAYURA TRANSLATION:", data.translated_text);
+    return data.translated_text || text;
+  } catch {
+    return text;
+  }
+}
+
+// 3. Sarvam 105B — Structured JSON Parser (with 2 retries)
 export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): Promise<T> {
   const systemPrompt = SYSTEM_PROMPTS[mode];
 
@@ -97,12 +151,10 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     console.log("SARVAM FULL RESPONSE:", JSON.stringify(data));
 
     const message = data.choices?.[0]?.message;
-    // Always try final content first; only fall back to reasoning_content if it actually contains JSON braces
     const contentText = message?.content?.trim() || "";
     const reasoningText = message?.reasoning_content?.trim() || "";
     const candidate = contentText.includes("{") ? contentText : reasoningText;
 
-    // Strip markdown fences and extract the JSON object
     const noFences = candidate.replace(/```json|```/g, "").trim();
     const start = noFences.indexOf("{");
     const end = noFences.lastIndexOf("}");
@@ -122,4 +174,69 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     }
   }
   throw new Error("Unexpected parser exit");
+}
+
+// 4. Sarvam 105B — Motivational Coach Tip in the user's chosen Indian language
+export async function generateCoachTip(
+  mode: VoiceMode,
+  parsed: unknown,
+  targetLanguageCode = "en-IN"
+): Promise<string> {
+  const langName = LANGUAGE_NAMES[targetLanguageCode] || "English";
+  try {
+    const res = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": SARVAM_API_KEY,
+      },
+      body: JSON.stringify({
+        model: "sarvam-105b",
+        temperature: 0.7,
+        max_tokens: 180,
+        messages: [
+          {
+            role: "system",
+            content: `You are Vouch's playful, warm, hype-bestie fitness coach. Reply in ${langName} in 1 short sentence (max 22 words). Celebrate the user's ${mode} and give one tiny encouraging nudge. No markdown, no quotes.`,
+          },
+          { role: "user", content: JSON.stringify(parsed) },
+        ],
+      }),
+    });
+    if (!res.ok) return "";
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+// 5. Bulbul — Text-to-Speech (speaks the coach tip back in the user's Indian language)
+export async function synthesizeSpeech(
+  text: string,
+  targetLanguageCode = "en-IN"
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${SARVAM_BASE}/text-to-speech`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": SARVAM_API_KEY,
+      },
+      body: JSON.stringify({
+        inputs: [text.slice(0, 450)],
+        target_language_code: targetLanguageCode || "en-IN",
+        speaker: "anushka",
+        model: "bulbul:v2",
+      }),
+    });
+    if (!res.ok) {
+      console.warn("Bulbul TTS failed:", await res.text());
+      return null;
+    }
+    const data = await res.json();
+    return data.audios?.[0] || null; // base64 WAV audio
+  } catch {
+    return null;
+  }
 }
