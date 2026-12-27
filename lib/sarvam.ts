@@ -1,3 +1,5 @@
+import { findLanguage } from "@/lib/languages";
+
 const SARVAM_API_KEY = process.env.SARVAM_API_KEY!;
 const SARVAM_BASE = "https://api.sarvam.ai";
 
@@ -17,19 +19,6 @@ export interface ParsedLog {
   details: { summary: string; sets_or_distance?: string };
   confidence: number;
 }
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  "en-IN": "English",
-  "hi-IN": "Hindi",
-  "bn-IN": "Bengali",
-  "ta-IN": "Tamil",
-  "te-IN": "Telugu",
-  "kn-IN": "Kannada",
-  "ml-IN": "Malayalam",
-  "mr-IN": "Marathi",
-  "gu-IN": "Gujarati",
-  "pa-IN": "Punjabi",
-};
 
 const SYSTEM_PROMPTS: Record<VoiceMode, string> = {
   routine: `You are Vouch's fitness routine parser. Convert the user's spoken goal (possibly code-mixed English or any Indian language) into a strict 7-day JSON schedule.
@@ -53,7 +42,7 @@ Return ONLY valid JSON with no markdown, matching this exact shape:
 }`,
 };
 
-// 1. Saaras v4 — Speech-to-Text (10 Indian languages + auto-detect)
+// 1. Saaras v4 — Speech-to-Text (22 Indian languages + English, auto-detect)
 export async function transcribeAudio(
   audioBlob: Blob,
   languageCode = "unknown"
@@ -71,42 +60,33 @@ export async function transcribeAudio(
 
   if (!res.ok) throw new Error(`Saaras STT failed: ${await res.text()}`);
   const data = await res.json();
-  console.log("SAARAS TRANSCRIPT:", data.transcript, "LANG:", data.language_code);
   return {
     transcript: data.transcript || "",
     languageCode: data.language_code || languageCode || "en-IN",
   };
 }
 
-// 2. Mayura — Translation (any Indian language -> English for rock-solid JSON parsing)
-export async function translateToEnglish(
-  text: string,
-  sourceLanguageCode: string
-): Promise<string> {
-  if (!sourceLanguageCode || sourceLanguageCode === "en-IN" || sourceLanguageCode === "unknown") {
-    return text;
-  }
+// 2. Mayura / Sarvam-Translate. Mayura for its 11 languages, Sarvam-Translate for the rest.
+export async function translate(text: string, source: string, target: string): Promise<string> {
+  if (!source || source === "unknown" || source === target) return text;
+  const useMayura = findLanguage(source)?.mayura && findLanguage(target)?.mayura;
   try {
     const res = await fetch(`${SARVAM_BASE}/translate`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": SARVAM_API_KEY,
-      },
+      headers: { "Content-Type": "application/json", "api-subscription-key": SARVAM_API_KEY },
       body: JSON.stringify({
-        input: text,
-        source_language_code: sourceLanguageCode,
-        target_language_code: "en-IN",
-        model: "mayura:v1",
+        input: text.slice(0, useMayura ? 1000 : 2000),
+        source_language_code: source,
+        target_language_code: target,
+        model: useMayura ? "mayura:v1" : "sarvam-translate:v1",
         mode: "formal",
       }),
     });
     if (!res.ok) {
-      console.warn("Mayura translate fallback:", await res.text());
+      console.warn("Translate fallback:", await res.text());
       return text;
     }
     const data = await res.json();
-    console.log("MAYURA TRANSLATION:", data.translated_text);
     return data.translated_text || text;
   } catch {
     return text;
@@ -148,8 +128,6 @@ export async function parseWithSarvam<T>(mode: VoiceMode, transcript: string): P
     }
 
     const data = await res.json();
-    console.log("SARVAM FULL RESPONSE:", JSON.stringify(data));
-
     const message = data.choices?.[0]?.message;
     const contentText = message?.content?.trim() || "";
     const reasoningText = message?.reasoning_content?.trim() || "";
@@ -182,7 +160,10 @@ export async function generateCoachTip(
   parsed: unknown,
   targetLanguageCode = "en-IN"
 ): Promise<string> {
-  const langName = LANGUAGE_NAMES[targetLanguageCode] || "English";
+  // 105B writes directly in the voiced languages; others go through Sarvam-Translate.
+  const language = findLanguage(targetLanguageCode);
+  const direct = language?.voice ?? false;
+  const langName = direct ? language!.label : "English";
   try {
     const res = await fetch(`${SARVAM_BASE}/v1/chat/completions`, {
       method: "POST",
@@ -193,7 +174,7 @@ export async function generateCoachTip(
       body: JSON.stringify({
         model: "sarvam-105b",
         temperature: 0.7,
-        max_tokens: 180,
+        max_tokens: 300,
         messages: [
           {
             role: "system",
@@ -205,29 +186,28 @@ export async function generateCoachTip(
     });
     if (!res.ok) return "";
     const data = await res.json();
-    return data.choices?.[0]?.message?.content?.trim() || "";
+    const tip = data.choices?.[0]?.message?.content?.trim() || "";
+    return tip && !direct && language ? translate(tip, "en-IN", language.code) : tip;
   } catch {
     return "";
   }
 }
 
-// 5. Bulbul — Text-to-Speech (speaks the coach tip back in the user's Indian language)
+// 5. Bulbul v3 — Text-to-Speech, only for languages it can speak
 export async function synthesizeSpeech(
   text: string,
   targetLanguageCode = "en-IN"
 ): Promise<string | null> {
+  if (!findLanguage(targetLanguageCode)?.voice) return null;
   try {
     const res = await fetch(`${SARVAM_BASE}/text-to-speech`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": SARVAM_API_KEY,
-      },
+      headers: { "Content-Type": "application/json", "api-subscription-key": SARVAM_API_KEY },
       body: JSON.stringify({
-        inputs: [text.slice(0, 450)],
-        target_language_code: targetLanguageCode || "en-IN",
-        speaker: "anushka",
-        model: "bulbul:v2",
+        text: text.slice(0, 2500),
+        target_language_code: targetLanguageCode,
+        speaker: "priya",
+        model: "bulbul:v3",
       }),
     });
     if (!res.ok) {

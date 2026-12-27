@@ -1,95 +1,74 @@
 import { NextResponse } from "next/server";
-import { Redis } from "@upstash/redis";
+import { redis, allow, cleanHandle } from "@/lib/redis";
+import { sessionHandle } from "@/lib/auth";
+import { readSocial } from "@/lib/social";
 
-const redis = new Redis({
-  url: process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL!,
-  token: process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN!,
-});
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+const profileOf = (handle: string) =>
+  redis.get<{ name: string; handle: string }>(`vouch:user:${handle}`);
 
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url);
-    const handle = searchParams
-      .get("handle")
-      ?.trim()
-      .toLowerCase()
-      .replace(/^@/, "");
+    if (!sessionHandle(req)) return fail("Please sign in again.", 401);
+    const handle = cleanHandle(new URL(req.url).searchParams.get("handle"));
+    if (!handle) return fail("Missing buddy handle", 400);
 
-    if (!handle) {
-      return NextResponse.json({ error: "Missing buddy handle" }, { status: 400 });
-    }
+    const profile = await profileOf(handle);
+    if (!profile) return fail(`No account found for @${handle}`, 404);
 
-    const profile = await redis.get<{ name: string; handle: string }>(
-      `vouch:user:${handle}`
-    );
-    if (!profile) {
-      return NextResponse.json(
-        { error: `No account found for @${handle}` },
-        { status: 404 }
-      );
-    }
-
-    const data = await redis.get<any>(`vouch:data:${handle}`);
+    const social = await readSocial(handle, await redis.get<any>(`vouch:data:${handle}`));
     return NextResponse.json({
       buddy: { name: profile.name, handle: profile.handle },
-      logs: data?.logs || [],
-      activeDare: data?.activeDare || null,
+      ...social,
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Failed to load buddy" },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("buddy read", err);
+    return fail("Failed to load buddy", 500);
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { action, targetHandle, fromName, logId, dare } = body;
-    const cleanTarget = String(targetHandle || "")
-      .trim()
-      .toLowerCase()
-      .replace(/^@/, "");
+    const me = sessionHandle(req);
+    if (!me) return fail("Please sign in again.", 401);
+    const { action, targetHandle, logId, dare } = await req.json();
 
-    if (!cleanTarget) {
-      return NextResponse.json({ error: "Missing target handle" }, { status: 400 });
+    if (action === "completeDare") {
+      const current = await redis.get<any>(`vouch:dare:${me}`);
+      if (!current) return fail("No active dare", 404);
+      await redis.set(`vouch:dare:${me}`, { ...current, status: "completed" });
+      return NextResponse.json({ ok: true });
     }
 
-    const dataKey = `vouch:data:${cleanTarget}`;
-    const existingData = (await redis.get<any>(dataKey)) || {
-      weeks: [],
-      routinesByWeek: {},
-      logs: [],
-      activeDare: null,
-      buddyName: "",
-    };
+    const target = cleanHandle(targetHandle);
+    if (!target) return fail("Missing target handle", 400);
+    if (target === me) return fail("You can't vouch for or dare yourself.", 400);
+    if (!(await profileOf(target))) return fail(`No account found for @${target}`, 404);
+    if (!(await allow(`buddy:${me}`, 60, 3600))) return fail("Slow down a little.", 429);
+
+    const myName = (await profileOf(me))?.name || me;
 
     if (action === "vouch") {
-      existingData.logs = (existingData.logs || []).map((l: any) =>
-        l.id === logId ? { ...l, vouched: true, vouchedBy: fromName } : l
-      );
-      await redis.set(dataKey, existingData);
-      return NextResponse.json({ ok: true, logs: existingData.logs });
+      const data = await redis.get<any>(`vouch:data:${target}`);
+      if (!data?.logs?.some((l: any) => l.id === logId)) return fail("Workout not found", 404);
+      await redis.hset(`vouch:vouches:${target}`, { [logId]: myName });
+      return NextResponse.json({ ok: true });
     }
 
     if (action === "dare") {
-      existingData.activeDare = {
+      await redis.set(`vouch:dare:${target}`, {
         id: Date.now().toString(),
-        title: String(dare?.title || "50 Pushups Today"),
-        description: String(dare?.description || "Prove you showed up today 🔥"),
-        fromBuddy: String(fromName || "Your Buddy"),
+        title: String(dare?.title || "50 Pushups Today").slice(0, 80),
+        description: `Sent live by ${myName} (@${me})`,
+        fromBuddy: myName,
         status: "active",
-      };
-      await redis.set(dataKey, existingData);
-      return NextResponse.json({ ok: true, activeDare: existingData.activeDare });
+      });
+      return NextResponse.json({ ok: true });
     }
 
-    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Buddy action failed" },
-      { status: 500 }
-    );
+    return fail("Unknown action", 400);
+  } catch (err) {
+    console.error("buddy write", err);
+    return fail("Buddy action failed", 500);
   }
 }

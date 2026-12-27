@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
+import { LANGUAGES } from "@/lib/languages";
 
 type Mode = "routine" | "log";
 type View = "overview" | "routine" | "log" | "sports" | "buddy";
@@ -27,6 +28,7 @@ interface LoggedWorkout extends ParsedLog {
   weekId: string;
   timestamp: string;
   vouched: boolean;
+  vouchedBy?: string;
 }
 
 interface Dare {
@@ -45,23 +47,15 @@ interface WeekMeta {
 interface UserProfile {
   name: string;
   handle: string;
+  token: string;
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SPORTS: Sport[] = ["gym", "running", "cycling", "swimming"];
 
-const INDIAN_LANGUAGES: { code: string; label: string; native: string }[] = [
+const INDIAN_LANGUAGES = [
   { code: "unknown", label: "Auto-Detect", native: "Any Indian Lang" },
-  { code: "en-IN", label: "English", native: "English (India)" },
-  { code: "hi-IN", label: "Hindi", native: "हिन्दी" },
-  { code: "bn-IN", label: "Bengali", native: "বাংলা" },
-  { code: "ta-IN", label: "Tamil", native: "தமிழ்" },
-  { code: "te-IN", label: "Telugu", native: "తెలుగు" },
-  { code: "kn-IN", label: "Kannada", native: "ಕನ್ನಡ" },
-  { code: "ml-IN", label: "Malayalam", native: "മലയാളം" },
-  { code: "mr-IN", label: "Marathi", native: "मराठी" },
-  { code: "gu-IN", label: "Gujarati", native: "ગુજરાતી" },
-  { code: "pa-IN", label: "Punjabi", native: "ਪੰਜਾਬੀ" },
+  ...LANGUAGES,
 ];
 
 const SPORT_META: Record<
@@ -119,13 +113,36 @@ function getWeekMonday(date: Date): Date {
   return d;
 }
 
+function localDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Older builds saved week ids a day or two early in India (UTC conversion).
+function fixWeekId(id: string): string {
+  const d = new Date(id + "T00:00:00");
+  const shift = d.getDay() === 0 ? 1 : d.getDay() === 6 ? 2 : 0;
+  d.setDate(d.getDate() + shift);
+  return localDate(d);
+}
+
+// Saved weeks plus the current ones, so a new week appears every Monday.
+function mergeWeeks(saved: WeekMeta[]): WeekMeta[] {
+  const byId = new Map<string, WeekMeta>();
+  for (const w of [...saved, ...getDefaultWeeks()]) {
+    const meta = makeWeekMeta(new Date(fixWeekId(w.id) + "T00:00:00"));
+    byId.set(meta.id, meta);
+  }
+  return [...byId.values()].sort((a, b) => (a.id < b.id ? 1 : -1));
+}
+
 function makeWeekMeta(monday: Date): WeekMeta {
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate() + 6);
   const fmt = (dt: Date) =>
     dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return {
-    id: monday.toISOString().slice(0, 10),
+    id: localDate(monday),
     label: `${fmt(monday)} – ${fmt(sunday)}`,
   };
 }
@@ -205,6 +222,10 @@ export default function Home() {
     []
   );
 
+  function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return { ...extra, Authorization: `Bearer ${user?.token}` };
+  }
+
   function navigateWithSparks(action: () => void) {
     if (sparkTimerRef.current) clearTimeout(sparkTimerRef.current);
     setIsSparking(true);
@@ -223,7 +244,8 @@ export default function Home() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("vouch_current_user");
-      if (saved) setUser(JSON.parse(saved));
+      const profile = saved ? JSON.parse(saved) : null;
+      if (profile?.token) setUser(profile); // older sessions have no token: sign in again
     } catch {
       // ignore
     } finally {
@@ -236,36 +258,32 @@ export default function Home() {
     let cancelled = false;
 
     async function fetchData() {
-      const defaultWeeks = getDefaultWeeks();
       try {
-        const res = await fetch(`/api/sync?handle=${encodeURIComponent(user!.handle)}`);
+        const res = await fetch("/api/sync", { headers: authHeaders() });
+        if (res.status === 401) return handleLogout();
+        if (!res.ok) throw new Error();
         const json = await res.json();
         if (cancelled) return;
 
         const saved = json?.data;
-        if (saved) {
-          const loadedWeeks = saved.weeks?.length ? saved.weeks : defaultWeeks;
-          setWeeks(loadedWeeks);
-          setSelectedWeekId(loadedWeeks[0].id);
-          setRoutinesByWeek(saved.routinesByWeek || {});
-          setLogs(saved.logs || []);
-          setActiveDare(saved.activeDare || null);
-          setBuddyName(saved.buddyName || "Aarav");
-          setBuddyHandle(saved.buddyHandle || "");
-        } else {
-          setWeeks(defaultWeeks);
-          setSelectedWeekId(defaultWeeks[0].id);
-          setRoutinesByWeek({});
-          setLogs([]);
-          setActiveDare(null);
-        }
+        const loadedWeeks = mergeWeeks(saved?.weeks || []);
+        setWeeks(loadedWeeks);
+        setSelectedWeekId(loadedWeeks[0].id);
+        setRoutinesByWeek(
+          Object.fromEntries(
+            Object.entries((saved?.routinesByWeek || {}) as Record<string, RoutineDay[]>).map(
+              ([id, days]) => [fixWeekId(id), days]
+            )
+          )
+        );
+        setLogs((saved?.logs || []).map((l: LoggedWorkout) => ({ ...l, weekId: fixWeekId(l.weekId) })));
+        setActiveDare(json.activeDare || null);
+        setBuddyName(saved?.buddyName || "Aarav");
+        setBuddyHandle(saved?.buddyHandle || "");
+        // Only autosave after a successful load, so a failed load can't wipe cloud data.
+        setHydrated(true);
       } catch {
-        if (!cancelled) {
-          setWeeks(defaultWeeks);
-          setSelectedWeekId(defaultWeeks[0].id);
-        }
-      } finally {
-        if (!cancelled) setHydrated(true);
+        if (!cancelled) setError("Couldn't load your data. Refresh to try again.");
       }
     }
 
@@ -275,20 +293,49 @@ export default function Home() {
     };
   }, [user]);
 
+  // Pick up vouches and dares that buddies send while the app is open.
+  useEffect(() => {
+    if (!user || !hydrated) return;
+    const refresh = async () => {
+      try {
+        const res = await fetch("/api/sync", { headers: authHeaders() });
+        if (res.status === 401) return handleLogout();
+        if (!res.ok) return;
+        const json = await res.json();
+        const vouched = new Map<string, string>(
+          (json.logs || []).filter((l: LoggedWorkout) => l.vouched).map((l: LoggedWorkout) => [l.id, l.vouchedBy])
+        );
+        setLogs((prev) =>
+          prev.some((l) => vouched.has(l.id) && !l.vouched)
+            ? prev.map((l) => (vouched.has(l.id) ? { ...l, vouched: true, vouchedBy: vouched.get(l.id) } : l))
+            : prev
+        );
+        setActiveDare(json.activeDare || null);
+      } catch {
+        // offline: try again on the next tick
+      }
+    };
+    const timer = setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [user, hydrated]);
+
   useEffect(() => {
     if (!user || !hydrated) return;
     const timer = setTimeout(() => {
       fetch("/api/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          handle: user.handle,
-          data: { weeks, routinesByWeek, logs, activeDare, buddyName, buddyHandle },
+          data: { weeks, routinesByWeek, logs, buddyName, buddyHandle },
         }),
       }).catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
-  }, [user, hydrated, weeks, routinesByWeek, logs, activeDare, buddyName, buddyHandle]);
+  }, [user, hydrated, weeks, routinesByWeek, logs, buddyName, buddyHandle]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -463,7 +510,8 @@ export default function Home() {
     setCoachAudio(null);
     try {
       formData.append("language", language);
-      const res = await fetch("/api/voice", { method: "POST", body: formData });
+      const res = await fetch("/api/voice", { method: "POST", headers: authHeaders(), body: formData });
+      if (res.status === 401) return handleLogout();
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong");
 
@@ -524,6 +572,13 @@ export default function Home() {
       mediaRecorderRef.current = recorder;
       recorder.start();
       setRecording(true);
+      // Saaras REST accepts at most 30 seconds.
+      setTimeout(() => {
+        if (recorder.state === "recording") {
+          recorder.stop();
+          setRecording(false);
+        }
+      }, 29000);
     } catch {
       setError("Microphone permission denied or unavailable.");
     }
@@ -543,19 +598,18 @@ export default function Home() {
     setPendingLog(null);
   }
 
-  function toggleVouch(id: string) {
-    setLogs((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, vouched: !l.vouched } : l))
-    );
-  }
-
   function deleteLog(id: string) {
     setLogs((prev) => prev.filter((l) => l.id !== id));
   }
 
-  function completeDare() {
+  async function completeDare() {
     if (!activeDare) return;
-    setActiveDare({ ...activeDare, status: "completed" });
+    const res = await fetch("/api/buddy", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ action: "completeDare" }),
+    });
+    if (res.ok) setActiveDare({ ...activeDare, status: "completed" });
   }
 
   function startEditRoutineDay(item: RoutineDay) {
@@ -585,7 +639,7 @@ export default function Home() {
     if (!clean) return;
     setBuddyStatus("Looking up @" + clean + "...");
     try {
-      const res = await fetch(`/api/buddy?handle=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/buddy?handle=${encodeURIComponent(clean)}`, { headers: authHeaders() });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Buddy not found");
       setBuddyProfile(json.buddy);
@@ -603,16 +657,15 @@ export default function Home() {
   async function vouchBuddyLog(logId: string) {
     if (!buddyProfile || !user) return;
     setBuddyLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, vouched: true } : l)));
-    await fetch("/api/buddy", {
+    const res = await fetch("/api/buddy", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "vouch",
-        targetHandle: buddyProfile.handle,
-        fromName: user.name,
-        logId,
-      }),
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ action: "vouch", targetHandle: buddyProfile.handle, logId }),
     });
+    if (!res.ok) {
+      setBuddyLogs((prev) => prev.map((l) => (l.id === logId ? { ...l, vouched: false } : l)));
+      setBuddyStatus((await res.json()).error || "Couldn't vouch");
+    }
   }
 
   async function sendDareToBuddy(e: React.FormEvent) {
@@ -620,20 +673,18 @@ export default function Home() {
     if (!buddyProfile || !user || !customDareTitle.trim()) return;
     const res = await fetch("/api/buddy", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         action: "dare",
         targetHandle: buddyProfile.handle,
-        fromName: user.name,
-        dare: {
-          title: customDareTitle.trim(),
-          description: `Sent live by ${user.name} (@${user.handle})`,
-        },
+        dare: { title: customDareTitle.trim() },
       }),
     });
     if (res.ok) {
       setBuddyStatus(`Sent "${customDareTitle.trim()}" to @${buddyProfile.handle}!`);
       setCustomDareTitle("");
+    } else {
+      setBuddyStatus((await res.json()).error || "Couldn't send the dare");
     }
   }
 
@@ -648,6 +699,15 @@ export default function Home() {
         background-color: #FAF6F5;
         color: #2A0B08;
         margin: 0;
+      }
+      @media (max-width: 800px) {
+        .vouch-shell { flex-direction: column; }
+        .vouch-side { width: 100% !important; border-right: none !important; padding: 1rem !important; }
+        .vouch-side nav { display: flex !important; overflow-x: auto; }
+        .vouch-side nav button { width: auto !important; white-space: nowrap; }
+        .vouch-side nav > div { display: none; }
+        .vouch-main { padding: 1.25rem 1rem 4rem !important; }
+        .vouch-main h1 { font-size: 2rem !important; }
       }
       .vouch-card {
         background: #FFFFFF;
@@ -822,12 +882,14 @@ export default function Home() {
 
             <div>
               <label style={{ display: "block", fontSize: "0.92rem", fontWeight: 500, color: "#4A0904", marginBottom: "0.4rem" }}>
-                4-Digit PIN
+                PIN (4–8 digits)
               </label>
               <input
                 required
                 type="password"
                 minLength={4}
+                maxLength={8}
+                inputMode="numeric"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="••••"
@@ -899,6 +961,7 @@ export default function Home() {
 
   return (
     <div
+      className="vouch-shell"
       style={{
         minHeight: "100vh",
         display: "flex",
@@ -911,6 +974,7 @@ export default function Home() {
 
       {/* LEFT SIDEBAR */}
       <aside
+        className="vouch-side"
         style={{
           width: 292,
           flexShrink: 0,
@@ -943,7 +1007,7 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 10 Indian Languages Selector (Sarvam AI) */}
+        {/* Language selector */}
         <div>
           <div style={{ fontSize: "0.76rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.09em", color: "#6E1308", marginBottom: "0.45rem", paddingLeft: "0.25rem" }}>
             Sarvam Language 🇮🇳
@@ -1119,6 +1183,7 @@ export default function Home() {
 
       {/* MAIN CONTENT */}
       <main
+        className="vouch-main"
         style={{
           position: "relative",
           flex: 1,
@@ -1593,7 +1658,7 @@ export default function Home() {
                   <span className="vouch-thin">&ldquo;{transcript}&rdquo;</span>
                   {englishTranslation && (
                     <div style={{ marginTop: "0.45rem", fontSize: "0.96rem", color: "#5C423E" }}>
-                      <strong>Mayura Translated:</strong> {englishTranslation}
+                      <strong>Translated:</strong> {englishTranslation}
                     </div>
                   )}
                 </div>
@@ -1913,22 +1978,20 @@ export default function Home() {
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: "0.55rem" }}>
-                        <button
-                          type="button"
-                          onClick={() => toggleVouch(log.id)}
+                        <span
                           style={{
-                            padding: "0.48rem 1rem",
+                            alignSelf: "center",
+                            padding: "0.4rem 0.85rem",
                             borderRadius: 999,
-                            border: `1.5px solid ${log.vouched ? "#6E1308" : "#DEC4BF"}`,
+                            border: "1.5px solid #DEC4BF",
                             background: log.vouched ? "#6E1308" : "#FFFFFF",
-                            color: log.vouched ? "#FFFFFF" : "#4A0904",
-                            fontSize: "0.88rem",
+                            color: log.vouched ? "#FFFFFF" : "#6B4E4A",
+                            fontSize: "0.85rem",
                             fontWeight: 700,
-                            cursor: "pointer",
                           }}
                         >
-                          {log.vouched ? "✓ Vouched" : "Vouch"}
-                        </button>
+                          {log.vouched ? `✓ Vouched by ${log.vouchedBy || "buddy"}` : "Awaiting buddy"}
+                        </span>
                         <button
                           type="button"
                           onClick={() => deleteLog(log.id)}

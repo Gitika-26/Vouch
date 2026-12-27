@@ -1,23 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   transcribeAudio,
-  translateToEnglish,
+  translate,
   parseWithSarvam,
   generateCoachTip,
   synthesizeSpeech,
   VoiceMode,
 } from "@/lib/sarvam";
+import { allow } from "@/lib/redis";
+import { sessionHandle } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
+    const handle = sessionHandle(req);
+    if (!handle) {
+      return NextResponse.json({ error: "Please sign in again." }, { status: 401 });
+    }
+    if (!(await allow(`voice:${handle}`, 40, 3600))) {
+      return NextResponse.json({ error: "Hourly limit reached. Try again later." }, { status: 429 });
+    }
+
     const formData = await req.formData();
     const mode = (formData.get("mode") as VoiceMode) || "routine";
     const language = (formData.get("language") as string) || "unknown"; // e.g. "hi-IN", "ta-IN", or "unknown" (auto-detect)
     const audio = formData.get("audio") as Blob | null;
     const textFallback = formData.get("text") as string | null;
 
-    // 1. Saaras (Speech-to-Text in any of the 10 Indian languages + auto-detect)
-    let transcript = textFallback?.trim() || "";
+    if (audio && audio.size > 2_000_000) {
+      return NextResponse.json({ error: "Recording is too long. Keep it under 30 seconds." }, { status: 413 });
+    }
+
+    // 1. Saaras (Speech-to-Text + auto-detect)
+    let transcript = textFallback?.trim().slice(0, 500) || "";
     let detectedLanguage = language;
 
     if (audio && audio.size > 0) {
@@ -33,16 +47,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Mayura (Translate non-English transcript to English for accurate parsing)
-    const englishText =
-      detectedLanguage && detectedLanguage !== "en-IN" && detectedLanguage !== "unknown"
-        ? await translateToEnglish(transcript, detectedLanguage)
-        : transcript;
+    // 2. Translate to English for accurate parsing
+    const englishText = await translate(transcript, detectedLanguage, "en-IN");
 
-    // 3. Sarvam-M (Structured JSON extraction for workout log or 7-day routine)
+    // 3. Sarvam 105B (Structured JSON extraction for workout log or 7-day routine)
     const parsed = await parseWithSarvam(mode, englishText);
 
-    // 4. Sarvam-M (Generate a short motivational coach tip in the user's language)
+    // 4. Sarvam 105B (Generate a short motivational coach tip in the user's language)
     const targetLang =
       detectedLanguage && detectedLanguage !== "unknown" ? detectedLanguage : "en-IN";
     const coachTip = await generateCoachTip(mode, parsed, targetLang);
@@ -63,7 +74,7 @@ export async function POST(req: NextRequest) {
       coachAudio, // base64 wav audio ready to play in the browser
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Voice pipeline error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("voice", err);
+    return NextResponse.json({ error: "Sarvam could not process that. Please try again." }, { status: 500 });
   }
 }

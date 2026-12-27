@@ -10,7 +10,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0, padding: "2rem", background: "#0f172a", color: "#f8fafc" }}>
+      <body style={{ margin: 0 }}>
         {children}
       </body>
     </html>

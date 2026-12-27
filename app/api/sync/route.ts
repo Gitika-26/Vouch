@@ -1,34 +1,40 @@
 import { NextResponse } from "next/server";
-import { Redis } from "@upstash/redis";
+import { redis } from "@/lib/redis";
+import { sessionHandle } from "@/lib/auth";
+import { readSocial } from "@/lib/social";
 
-const redis = new Redis({
-  url: process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL!,
-  token: process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN!,
-});
+const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const handle = searchParams.get("handle")?.toLowerCase().trim();
-  if (!handle) {
-    return NextResponse.json({ error: "Missing handle" }, { status: 400 });
+  try {
+    const handle = sessionHandle(req);
+    if (!handle) return fail("Please sign in again.", 401);
+    const data = await redis.get<any>(`vouch:data:${handle}`);
+    const social = await readSocial(handle, data);
+    return NextResponse.json({ data: data ? { ...data, ...social } : null, ...social });
+  } catch (err) {
+    console.error("sync read", err);
+    return fail("Could not load your data.", 500);
   }
-  const data = await redis.get(`vouch:data:${handle}`);
-  return NextResponse.json({ data: data || null });
 }
 
 export async function POST(req: Request) {
   try {
-    const { handle, data } = await req.json();
-    const cleanHandle = String(handle || "").toLowerCase().trim();
-    if (!cleanHandle) {
-      return NextResponse.json({ error: "Missing handle" }, { status: 400 });
-    }
-    await redis.set(`vouch:data:${cleanHandle}`, data);
+    const handle = sessionHandle(req);
+    if (!handle) return fail("Please sign in again.", 401);
+    const { data } = await req.json();
+    if (!data || !Array.isArray(data.logs)) return fail("Invalid data", 400);
+    if (JSON.stringify(data).length > 500_000) return fail("Too much data", 413);
+
+    // Migrate legacy vouches/dares before the old blob is replaced.
+    await readSocial(handle, await redis.get<any>(`vouch:data:${handle}`));
+
+    const { activeDare, ...rest } = data;
+    const logs = data.logs.map(({ vouched, vouchedBy, ...log }: any) => log);
+    await redis.set(`vouch:data:${handle}`, { ...rest, logs });
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Sync failed" },
-      { status: 500 }
-    );
+  } catch (err) {
+    console.error("sync write", err);
+    return fail("Sync failed", 500);
   }
 }
