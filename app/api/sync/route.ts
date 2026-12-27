@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     // Migrate legacy vouches/dares before the old blob is replaced.
     await readSocial(handle, await redis.get<any>(`vouch:data:${handle}`));
 
-    const { activeDare, ...rest } = data;
+    const { activeDare, proofs, ...rest } = data;
     const logs = data.logs.map(({ vouched, vouchedBy, ...log }: any) => log);
     await redis.set(`vouch:data:${handle}`, { ...rest, logs });
     return NextResponse.json({ ok: true });

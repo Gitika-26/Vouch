@@ -5,9 +5,13 @@ import { LANGUAGES } from "@/lib/languages";
 import ScanCard from "./components/ScanCard";
 import DareProof from "./components/DareProof";
 import DictateButton from "./components/DictateButton";
+import DuoView from "./components/DuoView";
+import FinderView from "./components/FinderView";
+import { ProofPanel, PhotoViewer } from "./components/Photos";
+import { api } from "./components/api";
 
 type Mode = "routine" | "log";
-type View = "overview" | "routine" | "log" | "sports" | "buddy" | "journal";
+type View = "overview" | "routine" | "log" | "sports" | "buddy" | "journal" | "duo" | "finder";
 type Sport = "gym" | "running" | "cycling" | "swimming";
 
 interface RoutineDay {
@@ -218,6 +222,10 @@ export default function Home() {
   const [buddyProfile, setBuddyProfile] = useState<{ name: string; handle: string } | null>(null);
   const [buddyLogs, setBuddyLogs] = useState<LoggedWorkout[]>([]);
   const [buddyStatus, setBuddyStatus] = useState("");
+  const [buddies, setBuddies] = useState<{ handle: string; name: string }[]>([]);
+  const [requests, setRequests] = useState<{ handle: string; name: string }[]>([]);
+  const [proofs, setProofs] = useState<Record<string, { status: string; reason: string }>>({});
+  const [buddyProofs, setBuddyProofs] = useState<Record<string, { status: string; reason: string }>>({});
   const [customDareTitle, setCustomDareTitle] = useState("");
   const [weeklyGoalOverride, setWeeklyGoalOverride] = useState<number | null>(null);
   const [editingDay, setEditingDay] = useState<string | null>(null);
@@ -274,6 +282,7 @@ export default function Home() {
         );
         setLogs((saved?.logs || []).map((l: LoggedWorkout) => ({ ...l, weekId: fixWeekId(l.weekId) })));
         setActiveDare(json.activeDare || null);
+        setProofs(json.proofs || {});
         setNotes(saved?.notes || []);
         setBuddyName(saved?.buddyName || "Aarav");
         setBuddyHandle(saved?.buddyHandle || "");
@@ -308,6 +317,7 @@ export default function Home() {
             : prev
         );
         setActiveDare(json.activeDare || null);
+        setProofs(json.proofs || {});
       } catch {
         // offline: try again on the next tick
       }
@@ -372,6 +382,10 @@ export default function Home() {
     setRoutinesByWeek({});
     setActiveDare(null);
     setNotes([]);
+    setBuddies([]);
+    setRequests([]);
+    setProofs({});
+    setBuddyProofs({});
     setBuddyDare(null);
     setBuddyProfile(null);
     setBuddyLogs([]);
@@ -629,12 +643,46 @@ export default function Home() {
       setBuddyName(json.buddy.name);
       setBuddyHandle(json.buddy.handle);
       setBuddyLogs(json.logs || []);
+      setBuddyProofs(json.proofs || {});
       setBuddyDare(json.activeDare || null);
       setBuddyStatus("");
     } catch (err: unknown) {
       setBuddyProfile(null);
       setBuddyLogs([]);
       setBuddyStatus(err instanceof Error ? err.message : "Could not find buddy");
+    }
+  }
+
+  async function loadConnections() {
+    if (!user) return;
+    try {
+      const r = await api(user.token, "/api/buddy");
+      setBuddies(r.buddies);
+      setRequests(r.requests);
+    } catch {
+      // try again on the next tick
+    }
+  }
+
+  useEffect(() => {
+    if (!user) return;
+    loadConnections();
+    const timer = setInterval(loadConnections, 20000);
+    return () => clearInterval(timer);
+  }, [user, view]);
+
+  async function buddyAction(action: "request" | "accept" | "decline" | "remove", handle: string) {
+    if (!user) return;
+    const clean = handle.trim().toLowerCase().replace(/^@/, "");
+    if (!clean) return;
+    try {
+      const r = await api(user.token, "/api/buddy", { action, targetHandle: clean });
+      setBuddyStatus(action === "request" ? (r.status === "sent" ? `Request sent to @${clean}.` : `You and @${clean} are buddies.`) : "");
+      if (action === "request") setBuddyHandle("");
+      if (action === "remove") setBuddyProfile(null);
+      await loadConnections();
+    } catch (e) {
+      setBuddyStatus((e as Error).message);
     }
   }
 
@@ -717,6 +765,8 @@ export default function Home() {
     { id: "routine", label: "Routine", emoji: "🗓️" },
     { id: "sports", label: "Streaks", emoji: "🔥" },
     { id: "buddy", label: "Buddy & Dares", emoji: "🤝" },
+    { id: "duo", label: "Duo", emoji: "👯" },
+    { id: "finder", label: "Find Buddies", emoji: "🔍" },
     { id: "journal", label: "Journal", emoji: "📓" },
   ];
 
@@ -819,7 +869,8 @@ export default function Home() {
       <h2 className="vouch-h2">This week&apos;s workouts</h2>
       {weekLogs.length === 0 && <p className="vouch-muted">Nothing yet. Your first one is a tap on the mic away.</p>}
       {weekLogs.map((log) => (
-        <div key={log.id} className="item">
+        <div key={log.id} className="logrow">
+        <div className="item">
           <div>
             <strong>
               {SPORT_META[log.sport]?.emoji} {SPORT_META[log.sport]?.label} · {log.duration_minutes}m
@@ -834,6 +885,14 @@ export default function Home() {
             </span>
             <button type="button" className="vouch-link" aria-label="Delete workout" onClick={() => deleteLog(log.id)}>✕</button>
           </div>
+        </div>
+          <ProofPanel
+            token={user.token}
+            logId={log.id}
+            proof={proofs[log.id]}
+            vouched={log.vouched}
+            onProof={(p) => setProofs((prev) => ({ ...prev, [log.id]: p }))}
+          />
         </div>
       ))}
     </section>
@@ -1059,20 +1118,38 @@ export default function Home() {
           <div className="cols even">
             <div className="stack">
               <section className="vouch-card vouch-box">
-                <h2 className="vouch-h2">Find your buddy</h2>
+                <h2 className="vouch-h2">Your buddies</h2>
                 <form
                   className="wrap"
                   style={{ flexWrap: "nowrap" }}
                   onSubmit={(e) => {
                     e.preventDefault();
-                    loadBuddy();
+                    buddyAction("request", buddyHandle);
                   }}
                 >
                   <input className="vouch-input" aria-label="Buddy handle" placeholder="Their handle" value={buddyHandle} onChange={(e) => setBuddyHandle(e.target.value)} />
-                  <button type="submit" className="vouch-btn-red vouch-pill">Connect</button>
+                  <button type="submit" className="vouch-btn-red vouch-pill">Add</button>
                 </form>
                 {buddyStatus && <div className="vouch-muted" style={{ marginTop: 8 }}>{buddyStatus}</div>}
-                <p className="vouch-muted" style={{ marginTop: 8 }}>Your handle is @{user.handle}. Share it so they can find you.</p>
+                {requests.map((r) => (
+                  <div key={r.handle} className="item">
+                    <div><strong>{r.name}</strong> <span className="vouch-muted">wants to be buddies</span></div>
+                    <div className="wrap">
+                      <button type="button" className="vouch-btn-red vouch-pill" onClick={() => buddyAction("accept", r.handle)}>Accept</button>
+                      <button type="button" className="vouch-link" onClick={() => buddyAction("decline", r.handle)}>Decline</button>
+                    </div>
+                  </div>
+                ))}
+                {buddies.map((b) => (
+                  <div key={b.handle} className="item">
+                    <div><strong>{b.name}</strong> <span className="vouch-muted">@{b.handle}</span></div>
+                    <div className="wrap">
+                      <button type="button" className="vouch-pill" onClick={() => loadBuddy(b.handle)}>Open feed</button>
+                      <button type="button" className="vouch-link" onClick={() => buddyAction("remove", b.handle)}>Remove</button>
+                    </div>
+                  </div>
+                ))}
+                <p className="vouch-muted" style={{ marginTop: 8 }}>Your handle is @{user.handle}.</p>
               </section>
 
               <section className="vouch-card vouch-box">
@@ -1124,14 +1201,26 @@ export default function Home() {
                   )}
                   {buddyLogs.length === 0 && <p className="vouch-muted">No workouts yet. Send a dare to get them moving.</p>}
                   {buddyLogs.slice(0, 8).map((log) => (
-                    <div key={log.id} className="item">
-                      <div>
-                        <strong>{SPORT_META[log.sport]?.emoji} {SPORT_META[log.sport]?.label} · {log.duration_minutes}m</strong>
-                        <div className="vouch-muted">{log.dayName} · {log.details?.summary}</div>
+                    <div key={log.id} className="logrow">
+                      <div className="item">
+                        <div>
+                          <strong>{SPORT_META[log.sport]?.emoji} {SPORT_META[log.sport]?.label} · {log.duration_minutes}m</strong>
+                          <div className="vouch-muted">{log.dayName} · {log.details?.summary}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`vouch-pill${log.vouched ? "" : " vouch-btn-red"}`}
+                          disabled={log.vouched || buddyProofs[log.id]?.status !== "passed"}
+                          onClick={() => vouchBuddyLog(log.id)}
+                        >
+                          {log.vouched ? "✓ Vouched" : buddyProofs[log.id]?.status === "passed" ? "Vouch" : "No proof yet"}
+                        </button>
                       </div>
-                      <button type="button" className={`vouch-pill${log.vouched ? "" : " vouch-btn-red"}`} disabled={log.vouched} onClick={() => vouchBuddyLog(log.id)}>
-                        {log.vouched ? "✓ Vouched" : "Vouch"}
-                      </button>
+                      {buddyProofs[log.id]?.status === "passed" && (
+                        <div className="proof">
+                          <PhotoViewer token={user.token} url={`/api/photos?handle=${buddyProfile.handle}&logId=${log.id}`} />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </>
@@ -1139,6 +1228,9 @@ export default function Home() {
             </section>
           </div>
         )}
+
+        {view === "duo" && <DuoView token={user.token} me={user.handle} buddies={buddies} />}
+        {view === "finder" && <FinderView token={user.token} buddies={buddies} />}
 
         {view === "journal" && (
           <section className="vouch-card vouch-box" style={{ maxWidth: 720 }}>

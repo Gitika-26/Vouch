@@ -43,6 +43,7 @@ Every voice feature, the routine builder, the chart scanner and the dare check r
 | 5 | Document AI | Sarvam Vision | `/doc-ai/v1/job/parse` | Reads a photo or PDF of a workout chart |
 | 6 | Sarvam Prism | `sarvam-prism` | `/v2/systemone` | Scores whether your account of a dare sounds complete |
 | 7 | Dictate | Dictate API | `/v2/dictate` | Cleans up spoken journal notes and dare proofs |
+| 8 | Token Factory | Gemma 4 31B (Google's model, served by Sarvam) | `/v2/chat/completions` | Checks before, break and after workout photos |
 
 ### How a spoken workout flows
 
@@ -66,6 +67,13 @@ Photo or PDF -> Document AI (Sarvam Vision) -> Sarvam 105B -> editable 7-day pla
 ```text
 Type it, or say it (Dictate) -> Sarvam Prism scores it -> your buddy sees the note and score
 ```
+
+## Proof, duos and finding buddies
+
+* **Photo proof:** upload before, break and after photos. AI must pass them before a buddy can vouch. It catches obvious problems but cannot prove a photo is genuine; the buddy makes the final call.
+* **Duo:** people who train together upload shared photos, and the partner confirms.
+* **Find Buddies:** an opt-in card with city, sport and time, for people aged 18 or over (self-declared).
+* **Privacy:** photos are visible only to you and accepted buddies. Solo proof photos expire after 14 days and duo photos after 60.
 
 ## Languages
 
@@ -95,7 +103,6 @@ Type it, or say it (Dictate) -> Sarvam Prism scores it -> your buddy sees the no
 ## Honest limits
 
 * The Prism score judges what you **say** you did. It cannot verify the exercise itself. The buddy's vouch is the human check.
-* There are no buddy requests yet: a signed-in user who knows your handle can see your workouts and send a dare.
 * Voice clips are limited to 30 seconds, and chart uploads to 4 MB.
 
 ## Run it locally
@@ -134,6 +141,5 @@ Then run `npm run dev` and open http://localhost:3000.
 
 ## What's next
 
-* Buddy requests you can accept or decline
 * Group dares
 * Reminders when a buddy has not logged
