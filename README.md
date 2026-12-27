@@ -1,109 +1,156 @@
 # Vouch
 
-**Say your workout in your own language. A friend vouches that you showed up.**
+**Say your workout in your own language. Prove it with photos. A friend vouches that you showed up.**
 
-Vouch is a voice-first fitness accountability app for people who want their New Year fitness resolution to last past January. It is built on Sarvam AI.
+Vouch is a voice-first fitness accountability web app for people who want their New Year fitness resolution to last past January. It is built on Sarvam AI.
 
 | | |
 | --- | --- |
 | **Live app** | https://vouch-rust-eight.vercel.app/ |
-| **Demo video** | Coming soon... |
+| **Demo video** | Coming soon |
 | **Built for** | Sarvam Year-End Hackathon 2026 |
 
 ---
 
 ## The problem
 
-Fitness resolutions fade when nobody is watching. Most trackers also expect you to type, in English, into many small fields.
+Fitness resolutions fade when nobody is watching. Most trackers expect you to type, in English, into many small fields, and nobody checks whether you really went.
 
-Vouch fixes both:
+| Problem | How Vouch answers it |
+| --- | --- |
+| Logging is tedious | Speak one sentence in your own language |
+| Nobody is watching | A real friend has to vouch for you |
+| It is easy to cheat | Before, break and after photos are checked by AI first |
+| Training alone is hard | Duo sessions and a buddy finder |
+| Plans get forgotten | A weekly routine you can speak, type or scan |
 
-* **Just talk.** "Aaj 45 minute gym, bench press 60 kg" becomes a structured log.
-* **A real person checks in.** Only a buddy can vouch for your workout. You cannot vouch for yourself.
+## Try it in 5 minutes
 
-## Try it in 3 minutes
+You need two accounts: yours, and a buddy in a private window.
 
-1. Open the live app and create an account with a handle and a PIN.
-2. On **Home**, tap the mic and say what you trained. Save it, then press **Hear** for your coach.
-3. On **Routine**, describe your week or upload a photo of a workout chart.
-4. Create a second account in a private window. Under **Buddy & Dares**, connect to your first handle, vouch for the workout and send a dare.
-5. Back in the first account, submit proof for the dare by typing or speaking.
-6. On **Journal**, record a short note about how the session felt.
-
-## Sarvam at the heart of Vouch
-
-Every voice feature, the routine builder, the chart scanner and the dare check run on Sarvam.
-
-| # | Sarvam product | Model | Endpoint | What it does in Vouch |
-| --- | --- | --- | --- | --- |
-| 1 | Saaras (speech to text) | `saaras:v4` | `/speech-to-text` | Transcribes spoken workouts and routines, with language auto-detect |
-| 2 | Mayura and Sarvam-Translate | `mayura:v1`, `sarvam-translate:v1` | `/translate` | Turns speech into English for parsing, and translates coach replies where needed |
-| 3 | Sarvam 105B | `sarvam-105b` | `/v1/chat/completions` | Converts speech and chart text into structured logs and 7-day routines, and writes the coach tip |
-| 4 | Bulbul (text to speech) | `bulbul:v3` | `/text-to-speech` | Speaks the coach tip aloud |
-| 5 | Document AI | Sarvam Vision | `/doc-ai/v1/job/parse` | Reads a photo or PDF of a workout chart |
-| 6 | Sarvam Prism | `sarvam-prism` | `/v2/systemone` | Scores whether your account of a dare sounds complete |
-| 7 | Dictate | Dictate API | `/v2/dictate` | Cleans up spoken journal notes and dare proofs |
-| 8 | Token Factory | Gemma 4 31B (Google's model, served by Sarvam) | `/v2/chat/completions` | Checks before, break and after workout photos |
-
-### How a spoken workout flows
-
-```text
-Your voice
-  -> Saaras v4            transcript + detected language
-  -> Mayura / Translate   English (skipped if already English)
-  -> Sarvam 105B          structured workout or routine
-  -> Sarvam 105B          short coach tip
-  -> Bulbul v3            spoken reply
-```
-
-### How a chart becomes a routine
-
-```text
-Photo or PDF -> Document AI (Sarvam Vision) -> Sarvam 105B -> editable 7-day plan
-```
-
-### How a dare is completed
-
-```text
-Type it, or say it (Dictate) -> Sarvam Prism scores it -> your buddy sees the note and score
-```
-
-## Proof, duos and finding buddies
-
-* **Photo proof:** upload before, break and after photos. AI must pass them before a buddy can vouch. It catches obvious problems but cannot prove a photo is genuine; the buddy makes the final call.
-* **Duo:** people who train together upload shared photos, and the partner confirms.
-* **Find Buddies:** an opt-in card with city, sport and time, for people aged 18 or over (self-declared).
-* **Privacy:** photos are visible only to you and accepted buddies. Solo proof photos expire after 14 days and duo photos after 60.
-
-## Languages
-
-* **Speech input:** 22 Indian languages and English, including code-mixed speech such as Hinglish.
-  Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu, Urdu and English.
-* **Spoken coach replies:** the 11 languages Bulbul v3 supports (English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia).
-* **Other languages:** the coach replies in text.
+1. **Create both accounts** with a name, a handle and a 4 to 8 digit PIN.
+2. **Become buddies.** Under **Buddy & Dares**, enter the other handle and press **Add**. Accept the request in the second account.
+3. **Log a workout.** On **Home**, tap the mic and say "Aaj 45 minute gym, bench press 60 kg". Press **Save**, then **Hear** for your coach.
+4. **Add photo proof.** Under the saved workout, press **Add photo proof**, upload three photos and press **Check my photos**.
+5. **Get vouched.** In the buddy account, press **Open feed**, view the photos and press **Vouch**.
+6. **Send a dare** from the buddy account. Complete it from yours by typing or saying what you did.
+7. **Build a week** under **Routine** by speaking it, or by uploading a photo of a workout chart.
 
 ## Features
 
-* **Voice or text logging** across Gym, Running, Cycling and Swimming
-* **Weekly routine** built by voice, text or chart scan, editable day by day
-* **Weekly goal, sport streaks and a copyable recap**
-* **Buddy feed** with one-tap vouching
-* **Dares** with spoken or typed proof
-* **Private voice journal** (buddies are not shown your notes)
-* **Cloud sync** across sessions
+### 1. Voice logging (Home)
+
+* Tap the mic and talk for up to 30 seconds, or type instead.
+* Vouch picks out the sport, duration and details.
+* You choose the day and confirm before anything is saved.
+* The app shows what it heard, with an English translation when you spoke another language.
+* A short coach tip comes back, spoken aloud where the language supports it.
+* Sports: **Gym, Running, Cycling and Swimming**.
+
+### 2. Weekly routine (Routine)
+
+* Describe your whole week in one go and get a 7-day plan.
+* Or upload a JPG, PNG or PDF of a trainer's chart (under 4 MB).
+* Edit any day: sport, session name, minutes or rest day.
+* Days you have logged are marked **Done**.
+* Today's plan also appears on Home.
+
+### 3. Photo proof
+
+* Upload three photos for a workout: **before**, **during a break** and **after**.
+* AI checks that they look like one real session. If not, it gives a reason and you upload again.
+* Screenshots, unrelated pictures and repeated shots are meant to be rejected.
+* A photo already used for one workout cannot be reused for another.
+* **A buddy can vouch only after the AI check passes.**
+
+### 4. Buddies and vouching (Buddy & Dares)
+
+* Add a friend by handle. They accept or decline.
+* Open a buddy's feed to see their workouts and proof photos.
+* Vouch with one tap. Your name appears on their workout.
+* You cannot vouch for yourself.
+* Remove a buddy at any time.
+
+### 5. Dares
+
+* Send a buddy a challenge such as "50 squats".
+* They type or say what they did.
+* AI scores how complete the account sounds. A clearly unfinished one is rejected.
+* The sender sees the note and the score.
+
+### 6. Duo sessions (Duo)
+
+For two people who train together.
+
+* Choose your buddy, the sport and the duration.
+* Upload before, break and after photos of you both.
+* AI checks that two people appear.
+* Your partner confirms or declines.
+* Confirmed sessions are counted in a section of their own.
+
+### 7. Buddy finder (Find Buddies)
+
+* Join with a card showing your city, sport, preferred time, a one-line goal and whether you want a duo or a group.
+* Matches are ordered by city first, then sport, then time.
+* Send a buddy request straight from a card.
+* Opt-in, for people aged 18 or over (self-declared). Remove your card whenever you like.
+
+### 8. Voice journal (Journal)
+
+* Record how a session felt, up to 30 seconds.
+* Get a clean written note with filler words removed.
+* Buddies are not shown your notes. Delete any note at any time.
+
+### 9. Progress
+
+* **Weekly goal:** set from your routine, adjustable from 1 to 7 days.
+* **Streaks:** consecutive weeks for each sport, with weekly and all-time minutes.
+* **Weekly recap:** total time, top sport, best streak and vouches, ready to copy and share.
+* **Weeks:** switch between this week and earlier ones.
+
+## Sarvam at the heart of Vouch
+
+| # | Sarvam product | Model | Endpoint | What it does |
+| --- | --- | --- | --- | --- |
+| 1 | Saaras | `saaras:v4` | `/speech-to-text` | Speech to text with language auto-detect |
+| 2 | Mayura and Sarvam-Translate | `mayura:v1`, `sarvam-translate:v1` | `/translate` | Translation for parsing and coach replies |
+| 3 | Sarvam 105B | `sarvam-105b` | `/v1/chat/completions` | Workout and routine parsing, coach tips |
+| 4 | Bulbul | `bulbul:v3` | `/text-to-speech` | Spoken coach |
+| 5 | Document AI | Sarvam Vision | `/doc-ai/v1/job/parse` | Reads workout charts |
+| 6 | Sarvam Prism | `sarvam-prism` | `/v2/systemone` | Scores dare proof |
+| 7 | Dictate | Dictate API | `/v2/dictate` | Journal notes and spoken dare proof |
+| 8 | Token Factory | Gemma 4 31B (Google's model, served by Sarvam) | `/v2/chat/completions` | Checks workout photos |
+
+### Flows
+
+```text
+Voice log:   voice -> Saaras -> translate -> Sarvam 105B -> log + coach tip -> Bulbul
+Chart scan:  photo/PDF -> Document AI -> Sarvam 105B -> editable 7-day plan
+Photo proof: 3 photos -> Gemma 4 check -> buddy vouches
+Dare:        type or Dictate -> Sarvam Prism score -> buddy sees it
+```
+
+## Languages
+
+* **Speech input:** English and 22 Indian languages, including code-mixed speech such as Hinglish: Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu.
+* **Spoken coach replies:** English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia.
+* **Other languages:** the coach replies in text.
 
 ## Safety and privacy
 
 * PINs are stored as salted `scrypt` hashes.
-* Every data request needs a signed session token.
-* Sign-in attempts and Sarvam calls are rate-limited.
-* Vouches and dares are stored separately, so autosave cannot overwrite them.
+* Data requests need a signed session token.
+* Sign-in attempts and AI features are rate-limited.
+* Workouts and proof photos are visible only to you and accepted buddies.
+* Solo proof photos expire after 14 days, duo sessions and their photos after 60.
 * The Sarvam API key stays on the server.
 
 ## Honest limits
 
-* The Prism score judges what you **say** you did. It cannot verify the exercise itself. The buddy's vouch is the human check.
-* Voice clips are limited to 30 seconds, and chart uploads to 4 MB.
+* AI cannot prove a photo is genuine. It catches obvious problems, and your buddy makes the final call.
+* The dare score judges what you **say** you did, not the exercise itself. If the scoring service is unavailable, the dare is accepted without a score.
+* "Group" is a preference in the finder. There are no group rooms yet.
+* Voice clips are limited to 30 seconds.
 
 ## Run it locally
 
@@ -130,16 +177,19 @@ Then run `npm run dev` and open http://localhost:3000.
 
 | Path | What is in it |
 | --- | --- |
+| [`app/page.tsx`](app/page.tsx) | Main screens |
+| [`app/components/`](app/components) | Photo upload, duo, finder, chart scan, dictation and dare proof |
+| [`app/api/`](app/api) | Server routes |
 | [`lib/sarvam.ts`](lib/sarvam.ts) | Saaras, translation, Sarvam 105B, Bulbul |
 | [`lib/sarvam-extra.ts`](lib/sarvam-extra.ts) | Document AI, Prism, Dictate |
-| [`lib/languages.ts`](lib/languages.ts) | Supported languages |
-| [`app/api/`](app/api) | Voice, scan, proof, journal, buddy, sync and auth routes |
-| [`app/page.tsx`](app/page.tsx) | The web app |
+| [`lib/vision.ts`](lib/vision.ts) | Photo check |
+| [`lib/social.ts`](lib/social.ts) | Buddies, vouches and dares |
 
 **Stack:** Next.js, React, TypeScript and Upstash Redis.
 
-
 ## What's next
 
-* Group dares
+* Group rooms and group dares
+* A social feed with followers and public streaks
+* Lap-by-lap guided sessions with music
 * Reminders when a buddy has not logged
