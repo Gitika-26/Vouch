@@ -6,8 +6,8 @@ Vouch is a voice-first fitness accountability app for people who want their New 
 
 | | |
 | --- | --- |
-| **Live app** | ADD_LIVE_LINK |
-| **Demo video** | ADD_VIDEO_LINK |
+| **Live app** | https://vouch-rust-eight.vercel.app/ |
+| **Demo video** | Coming soon... |
 | **Built for** | Sarvam Year-End Hackathon 2026 |
 
 ---
@@ -131,7 +131,6 @@ Then run `npm run dev` and open http://localhost:3000.
 
 **Stack:** Next.js, React, TypeScript and Upstash Redis.
 
-## Run it live on : https://vouch-rust-eight.vercel.app/
 
 ## What's next
 
