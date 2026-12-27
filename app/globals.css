@@ -1,0 +1,89 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --red: #6e1308; --red-dark: #4a0904; --red-soft: #f9efed; --line: #efe2df;
+  --ink: #241211; --muted: #7a615d; --bg: #faf7f6; --card: #fff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; line-height: 1.5; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.6; }
+h1, h2, p { margin: 0; }
+
+.vouch-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 22px;
+  padding: 22px 14px; background: var(--card); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 800; font-size: 1.25rem; color: var(--red-dark); letter-spacing: 0.04em; }
+.brand img { width: 40px; height: 40px; object-fit: contain; }
+.label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 0 8px 6px; }
+.nav { display: grid; gap: 2px; }
+.nav button, .week { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: none; background: none; border-radius: 10px; padding: 9px 12px; font-size: 0.93rem; }
+.nav button { justify-content: flex-start; font-weight: 500; }
+.nav button:hover, .week:hover { background: var(--red-soft); }
+.nav button.on { background: var(--red); color: #fff; font-weight: 600; }
+.week.on { background: var(--red-soft); color: var(--red-dark); font-weight: 700; }
+.count { font-size: 0.72rem; background: var(--red); color: #fff; border-radius: 99px; padding: 0 7px; }
+.me { margin-top: auto; border-top: 1px solid var(--line); padding: 14px 8px 0; display: flex; justify-content: space-between; align-items: center; }
+
+.vouch-main { padding: 32px 40px 64px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
+.top h1 { font-size: 1.9rem; letter-spacing: -0.02em; color: var(--red-dark); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stack { display: grid; gap: 20px; }
+
+.vouch-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 6px 22px -14px rgba(74, 9, 4, 0.18); }
+.vouch-box { padding: 22px; }
+.vouch-h2 { font-size: 1.02rem; font-weight: 700; color: var(--red-dark); margin-bottom: 6px; }
+.vouch-muted { color: var(--muted); font-size: 0.87rem; }
+.vouch-error { color: #b91c1c; font-size: 0.9rem; margin-top: 8px; }
+.vouch-input { width: 100%; background: #fff; border: 1px solid #e2cdc9; border-radius: 11px; padding: 10px 13px; }
+.vouch-input:focus { outline: 2px solid var(--red); outline-offset: -1px; }
+select.vouch-input { cursor: pointer; }
+.vouch-btn-red { background: var(--red); color: #fff; border: none; }
+.vouch-btn-red:hover:not(:disabled) { background: var(--red-dark); }
+.vouch-pill { border-radius: 99px; padding: 9px 18px; font-weight: 600; font-size: 0.9rem; }
+button.vouch-pill:not(.vouch-btn-red) { background: #fff; border: 1px solid #e2cdc9; color: var(--red); }
+.vouch-note { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.vouch-link { background: none; border: none; color: var(--red); padding: 0; font-size: 0.85rem; font-weight: 600; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tag { font-size: 0.78rem; font-weight: 700; border-radius: 99px; padding: 4px 11px; background: var(--red-soft); color: var(--red); white-space: nowrap; }
+.tag.on { background: var(--red); color: #fff; }
+
+.hero { padding: 30px 26px 22px; text-align: center; }
+.mic { width: 112px; height: 112px; border-radius: 50%; font-size: 2.6rem; margin: 18px auto 10px; display: block;
+  box-shadow: 0 0 0 10px var(--red-soft); transition: box-shadow 0.2s; }
+.mic.live { background: #b91c1c; animation: pulse 1.3s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.45); } 100% { box-shadow: 0 0 0 24px rgba(185, 28, 28, 0); } }
+.composer { display: flex; gap: 10px; margin-top: 18px; text-align: left; }
+.result { text-align: left; margin-top: 14px; }
+
+.bar { height: 10px; border-radius: 99px; background: var(--red-soft); overflow: hidden; margin: 12px 0; }
+.bar div { height: 100%; background: var(--red); transition: width 0.4s; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.day { text-align: center; font-size: 0.72rem; font-weight: 600; padding: 7px 0; border-radius: 8px; background: var(--bg); color: var(--muted); }
+.day.on { background: var(--red); color: #fff; }
+.step { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #e2cdc9; background: #fff; }
+.recap { background: linear-gradient(135deg, var(--red-dark), #8a1e11); color: #fff; border-radius: 18px; padding: 22px; }
+.recap .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
+.recap small { display: block; opacity: 0.75; font-size: 0.75rem; }
+.recap strong { font-size: 1.25rem; }
+.recap button { background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.4); color: #fff; border-radius: 99px; padding: 7px 16px; font-weight: 600; }
+.sports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.big { font-size: 1.7rem; font-weight: 800; color: var(--red); }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login form { display: grid; gap: 14px; margin-top: 18px; }
+.seg { display: flex; gap: 8px; margin-top: 18px; }
+.seg button { flex: 1; padding: 9px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+.seg button.on { border-color: var(--red); background: var(--red-soft); font-weight: 700; }
+
+@media (max-width: 900px) {
+  .vouch-shell, .cols, .cols.even, .sports { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; height: auto; }
+  .vouch-main { padding: 20px 16px 48px; }
+}

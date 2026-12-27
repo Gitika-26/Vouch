@@ -1,3 +1,5 @@
+import "./globals.css";
+
 export const metadata = {
   title: "Vouch",
   description: "Voice-first fitness streak app with buddy dares.",
