@@ -79,7 +79,7 @@ const SPORT_META: Record<
 > = {
   gym: {
     label: "Gym",
-    emoji: "🏋️‍♀️",
+    emoji: "",
     color: "#6E1308",
     bg: "#F9EFED",
     border: "#E3C5C0",
@@ -87,7 +87,7 @@ const SPORT_META: Record<
   },
   running: {
     label: "Running",
-    emoji: "🏃‍♀️",
+    emoji: "",
     color: "#80180D",
     bg: "#FAF0EE",
     border: "#E6C7C2",
@@ -95,7 +95,7 @@ const SPORT_META: Record<
   },
   cycling: {
     label: "Cycling",
-    emoji: "🚴",
+    emoji: "",
     color: "#4A0904",
     bg: "#F7ECEA",
     border: "#DFBEBA",
@@ -103,7 +103,7 @@ const SPORT_META: Record<
   },
   swimming: {
     label: "Swimming",
-    emoji: "🏊‍♀️",
+    emoji: "",
     color: "#6E1308",
     bg: "#F9EFED",
     border: "#E3C5C0",
@@ -761,13 +761,13 @@ export default function Home() {
   }
 
   const NAV_ITEMS: { id: View; label: string; emoji: string }[] = [
-    { id: "overview", label: "Home", emoji: "🏠" },
-    { id: "routine", label: "Routine", emoji: "🗓️" },
-    { id: "sports", label: "Streaks", emoji: "🔥" },
-    { id: "buddy", label: "Buddy & Dares", emoji: "🤝" },
-    { id: "duo", label: "Duo", emoji: "👯" },
-    { id: "finder", label: "Find Buddies", emoji: "🔍" },
-    { id: "journal", label: "Journal", emoji: "📓" },
+    { id: "overview", label: "Home", emoji: "" },
+    { id: "routine", label: "Routine", emoji: "" },
+    { id: "sports", label: "Streaks", emoji: "" },
+    { id: "buddy", label: "Buddy & Dares", emoji: "" },
+    { id: "duo", label: "Duo", emoji: "" },
+    { id: "finder", label: "Find Buddies", emoji: "" },
+    { id: "journal", label: "Journal", emoji: "" },
   ];
 
   const todayName = DAYS[(new Date().getDay() + 6) % 7];
@@ -785,7 +785,7 @@ export default function Home() {
         onClick={toggleRecording}
         disabled={loading}
       >
-        {recording ? "⏹" : "🎙️"}
+        {recording ? "■" : <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>}
       </button>
       <div className="vouch-muted">{loading ? "Sarvam is working on it…" : recording ? "Listening… tap to stop" : ""}</div>
 
@@ -819,7 +819,7 @@ export default function Home() {
           </div>
           {coachAudio && (
             <button type="button" className="vouch-btn-red vouch-pill" onClick={() => playCoachAudio(coachAudio)}>
-              {playingAudio ? "Speaking…" : "🔊 Hear"}
+              {playingAudio ? "Speaking…" : "Hear"}
             </button>
           )}
         </div>
@@ -991,7 +991,6 @@ export default function Home() {
                 if (item.id === "overview") switchMode("log");
               }}
             >
-              <span>{item.emoji}</span>
               {item.label}
             </button>
           ))}
@@ -1037,7 +1036,7 @@ export default function Home() {
         <header className="top">
           <div>
             <div className="vouch-muted">Week of {activeWeekLabel}</div>
-            <h1>{view === "overview" ? `Hi ${user.name} 👋` : NAV_ITEMS.find((n) => n.id === view)?.label}</h1>
+            <h1>{view === "overview" ? `Hi ${user.name} ` : NAV_ITEMS.find((n) => n.id === view)?.label}</h1>
           </div>
           <div className="wrap">
             <span className="tag">{formatDuration(totalWeekMinutes)} this week</span>
@@ -1060,7 +1059,7 @@ export default function Home() {
                   {!todayPlan ? (
                     <p className="vouch-muted">No plan for today. Build one in Routine.</p>
                   ) : todayPlan.is_rest_day || !todayPlan.sport ? (
-                    <p>Rest and recovery 😌</p>
+                    <p>Rest and recovery </p>
                   ) : (
                     <p>
                       {SPORT_META[todayPlan.sport]?.emoji} <strong>{todayPlan.session_name}</strong> · {todayPlan.minutes}m
@@ -1070,7 +1069,7 @@ export default function Home() {
               )}
               {activeDare?.status === "active" && (
                 <section className="vouch-card vouch-box">
-                  <h2 className="vouch-h2">🔥 Dare from {activeDare.fromBuddy}</h2>
+                  <h2 className="vouch-h2">Dare from {activeDare.fromBuddy}</h2>
                   <p>{activeDare.title}</p>
                   <button type="button" className="vouch-link" onClick={() => setView("buddy")}>Submit proof →</button>
                 </section>
@@ -1102,7 +1101,7 @@ export default function Home() {
               <section key={st.sport} className="vouch-card vouch-box">
                 <div className="row">
                   <h2 className="vouch-h2">{SPORT_META[st.sport].emoji} {SPORT_META[st.sport].label}</h2>
-                  <span className="tag">🔥 {st.weekStreak}w streak</span>
+                  <span className="tag">{st.weekStreak}w streak</span>
                 </div>
                 <p className="vouch-muted">{SPORT_META[st.sport].quirk}</p>
                 <div className="cols even" style={{ marginTop: 14 }}>
