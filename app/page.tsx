@@ -2,9 +2,12 @@
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { LANGUAGES } from "@/lib/languages";
+import ScanCard from "./components/ScanCard";
+import DareProof from "./components/DareProof";
+import DictateButton from "./components/DictateButton";
 
 type Mode = "routine" | "log";
-type View = "overview" | "routine" | "log" | "sports" | "buddy";
+type View = "overview" | "routine" | "log" | "sports" | "buddy" | "journal";
 type Sport = "gym" | "running" | "cycling" | "swimming";
 
 interface RoutineDay {
@@ -37,6 +40,14 @@ interface Dare {
   description: string;
   fromBuddy: string;
   status: "active" | "completed";
+  proof?: string;
+  proofScore?: number | null;
+}
+
+interface Note {
+  id: string;
+  text: string;
+  createdAt: string;
 }
 
 interface WeekMeta {
@@ -202,6 +213,8 @@ export default function Home() {
     return DAYS[idx === 0 ? 6 : idx - 1];
   });
   const [activeDare, setActiveDare] = useState<Dare | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [buddyDare, setBuddyDare] = useState<Dare | null>(null);
   const [buddyName, setBuddyName] = useState("Aarav");
   const [buddyHandle, setBuddyHandle] = useState("");
   const [buddyProfile, setBuddyProfile] = useState<{ name: string; handle: string } | null>(null);
@@ -278,6 +291,7 @@ export default function Home() {
         );
         setLogs((saved?.logs || []).map((l: LoggedWorkout) => ({ ...l, weekId: fixWeekId(l.weekId) })));
         setActiveDare(json.activeDare || null);
+        setNotes(saved?.notes || []);
         setBuddyName(saved?.buddyName || "Aarav");
         setBuddyHandle(saved?.buddyHandle || "");
         // Only autosave after a successful load, so a failed load can't wipe cloud data.
@@ -330,12 +344,12 @@ export default function Home() {
         method: "POST",
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          data: { weeks, routinesByWeek, logs, buddyName, buddyHandle },
+          data: { weeks, routinesByWeek, logs, notes, buddyName, buddyHandle },
         }),
       }).catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
-  }, [user, hydrated, weeks, routinesByWeek, logs, buddyName, buddyHandle]);
+  }, [user, hydrated, weeks, routinesByWeek, logs, notes, buddyName, buddyHandle]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -374,6 +388,8 @@ export default function Home() {
     setLogs([]);
     setRoutinesByWeek({});
     setActiveDare(null);
+    setNotes([]);
+    setBuddyDare(null);
     setBuddyProfile(null);
     setBuddyLogs([]);
     setBuddyStatus("");
@@ -602,16 +618,6 @@ export default function Home() {
     setLogs((prev) => prev.filter((l) => l.id !== id));
   }
 
-  async function completeDare() {
-    if (!activeDare) return;
-    const res = await fetch("/api/buddy", {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ action: "completeDare" }),
-    });
-    if (res.ok) setActiveDare({ ...activeDare, status: "completed" });
-  }
-
   function startEditRoutineDay(item: RoutineDay) {
     setEditingDay(item.day);
     setEditDraft({ ...item });
@@ -646,6 +652,7 @@ export default function Home() {
       setBuddyName(json.buddy.name);
       setBuddyHandle(json.buddy.handle);
       setBuddyLogs(json.logs || []);
+      setBuddyDare(json.activeDare || null);
       setBuddyStatus("");
     } catch (err: unknown) {
       setBuddyProfile(null);
@@ -709,6 +716,14 @@ export default function Home() {
         .vouch-main { padding: 1.25rem 1rem 4rem !important; }
         .vouch-main h1 { font-size: 2rem !important; }
       }
+      .vouch-box { border-radius: 24px; padding: 1.6rem; margin-bottom: 1.85rem; }
+      .vouch-h2 { font-size: 1.2rem; color: #4A0904; margin: 0 0 0.4rem; }
+      .vouch-muted { color: #6B4E4A; font-size: 0.92rem; }
+      .vouch-error { color: #B91C1C; font-size: 0.92rem; margin-top: 6px; }
+      .vouch-pill { border: none; border-radius: 999px; padding: 0.65rem 1.25rem; font-weight: 700; cursor: pointer; }
+      .vouch-input { width: 100%; border: 1.5px solid #DEC4BF; border-radius: 12px; padding: 0.8rem 1rem; font: inherit; }
+      .vouch-note { background: #FAF6F5; border: 1.5px solid #EBDAD7; border-radius: 14px; padding: 0.9rem 1.1rem; }
+      .vouch-link { background: none; border: none; color: #6E1308; padding: 0; margin-top: 6px; cursor: pointer; }
       .vouch-card {
         background: #FFFFFF;
         border: 1.5px solid #EBDAD7;
@@ -946,6 +961,7 @@ export default function Home() {
     { id: "routine", label: "Weekly Routine", emoji: "🗓️" },
     { id: "sports", label: "Sport Streaks", emoji: "🔥" },
     { id: "buddy", label: "Buddy & Dares", emoji: "🤝" },
+    { id: "journal", label: "Voice Journal", emoji: "📓" },
   ];
 
   const SPARK_POSITIONS = [
@@ -2017,6 +2033,47 @@ export default function Home() {
             </section>
           )}
 
+          {view === "routine" && (
+            <ScanCard
+              token={user.token}
+              language={language}
+              onRoutine={(days) => setRoutinesByWeek((prev) => ({ ...prev, [selectedWeekId]: days }))}
+            />
+          )}
+
+          {/* VOICE JOURNAL */}
+          {view === "journal" && (
+            <section className="vouch-card vouch-box">
+              <h2 className="vouch-h2">How did it feel?</h2>
+              <p className="vouch-muted">Talk for up to 30 seconds. Sarvam Dictate removes the ums and writes it up. Only you see these.</p>
+              <DictateButton
+                token={user.token}
+                language={language}
+                label="Record a note"
+                onText={(text) =>
+                  setNotes((prev) =>
+                    [{ id: Date.now().toString(), text, createdAt: new Date().toISOString() }, ...prev].slice(0, 100)
+                  )
+                }
+              />
+              <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+                {notes.map((n) => (
+                  <div key={n.id} className="vouch-note">
+                    <div className="vouch-muted">{new Date(n.createdAt).toLocaleString()}</div>
+                    <div dir="auto">{n.text}</div>
+                    <button
+                      type="button"
+                      className="vouch-link"
+                      onClick={() => setNotes((prev) => prev.filter((x) => x.id !== n.id))}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* BUDDY & DARES */}
           {view === "buddy" && (
             <section style={{ display: "grid", gap: "1.4rem" }}>
@@ -2070,14 +2127,14 @@ export default function Home() {
                     </div>
                   </div>
                   {activeDare.status === "active" && (
-                    <button
-                      type="button"
-                      onClick={completeDare}
-                      className="vouch-btn-red"
-                      style={{ padding: "0.65rem 1.25rem", borderRadius: 12, border: "none", fontSize: "0.96rem", fontWeight: 700, cursor: "pointer" }}
-                    >
-                      Mark Done ✓
-                    </button>
+                    <DareProof token={user.token} language={language} onDone={setActiveDare} />
+                  )}
+                  {activeDare.proof && (
+                    <div className="vouch-muted" style={{ width: "100%" }}>
+                      &ldquo;{activeDare.proof}&rdquo;
+                      {typeof activeDare.proofScore === "number" &&
+                        ` · Prism: ${Math.round(activeDare.proofScore * 100)}% sounds complete`}
+                    </div>
                   )}
                 </div>
               )}
@@ -2092,6 +2149,16 @@ export default function Home() {
                       <div className="vouch-thin" style={{ fontSize: "0.92rem", color: "#6E1308" }}>@{buddyProfile.handle}</div>
                     </div>
                   </div>
+
+                  {buddyDare && (
+                    <div className="vouch-note" style={{ marginBottom: 16 }}>
+                      <strong>{buddyDare.title}</strong> · {buddyDare.status}
+                      {buddyDare.proof && <div dir="auto">&ldquo;{buddyDare.proof}&rdquo;</div>}
+                      {typeof buddyDare.proofScore === "number" && (
+                        <div className="vouch-muted">Prism: {Math.round(buddyDare.proofScore * 100)}% sounds complete</div>
+                      )}
+                    </div>
+                  )}
 
                   <form onSubmit={sendDareToBuddy} style={{ display: "flex", gap: "0.75rem", marginBottom: "1.4rem", flexWrap: "wrap" }}>
                     <input

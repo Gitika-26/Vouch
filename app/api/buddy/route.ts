@@ -33,13 +33,6 @@ export async function POST(req: Request) {
     if (!me) return fail("Please sign in again.", 401);
     const { action, targetHandle, logId, dare } = await req.json();
 
-    if (action === "completeDare") {
-      const current = await redis.get<any>(`vouch:dare:${me}`);
-      if (!current) return fail("No active dare", 404);
-      await redis.set(`vouch:dare:${me}`, { ...current, status: "completed" });
-      return NextResponse.json({ ok: true });
-    }
-
     const target = cleanHandle(targetHandle);
     if (!target) return fail("Missing target handle", 400);
     if (target === me) return fail("You can't vouch for or dare yourself.", 400);

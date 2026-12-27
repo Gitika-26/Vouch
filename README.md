@@ -26,6 +26,9 @@ Log workouts or build a full 7-day routine by simply speaking in **22 Indian lan
 | Translation | `mayura:v1`, `sarvam-translate:v1` | `/translate` | To English for parsing, and coach replies back into languages 105B is not asked to write directly. |
 | Parsing and coaching | `sarvam-105b` | `/v1/chat/completions` | Structured workout or routine JSON, plus a short coach tip. |
 | Text to speech | `bulbul:v3` | `/text-to-speech` | Speaks the coach tip. |
+| Chart scanning | Sarvam Vision (Document AI) | `/doc-ai/v1/job/parse` | Turns a photo or PDF of a workout chart into a weekly routine. |
+| Dare proof | `sarvam-prism` | `/v2/systemone` | Scores whether your account of a dare sounds complete. It does not verify the exercise itself. |
+| Voice journal | Dictate | `/v2/dictate` | Turns spoken reflections into clean notes. |
 
 Code: [`lib/sarvam.ts`](lib/sarvam.ts) and [`app/api/voice/route.ts`](app/api/voice/route.ts).
 
