@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { allow, redis } from "@/lib/redis";
 import { sessionHandle } from "@/lib/auth";
-import { transcribeAudio } from "@/lib/sarvam";
+import { transcribeAudio, translate } from "@/lib/sarvam";
 import { CLONE_LANGUAGES, cloneVoice, writePepTalk } from "@/lib/sarvam-voice";
 import { coachConfig } from "@/lib/coach";
 
@@ -63,14 +63,23 @@ export async function POST(req: Request) {
       const days = Math.max(0, Math.min(1000, Number(form.get("days")) || 0));
       const task = String(form.get("task") || "a workout").slice(0, 80);
 
-      const text = await writePepTalk(why.text, days, task, language);
+      let text: string;
+      let written = true;
+      try {
+        text = await writePepTalk(why.text, days, task, language);
+      } catch (err) {
+        // Fall back to their own reason, so there is still something to hear.
+        console.error("peptalk", err);
+        text = (await translate(why.text, why.language, language)).slice(0, 450);
+        written = false;
+      }
       try {
         const audio = await cloneVoice(Buffer.from(why.audio, "base64"), why.text, text, language);
-        return NextResponse.json({ text, audio, cloned: true });
+        return NextResponse.json({ text, audio, cloned: true, written });
       } catch (err) {
         // Still show the words and play the real recording.
         console.error("clone", err);
-        return NextResponse.json({ text, audio: why.audio, cloned: false });
+        return NextResponse.json({ text, audio: why.audio, cloned: false, written });
       }
     }
 

@@ -16,7 +16,7 @@ export async function writePepTalk(why: string, days: number, task: string, lang
     body: JSON.stringify({
       model: "sarvam-105b",
       temperature: 0.6,
-      max_tokens: 1200,
+      max_tokens: 2048,
       reasoning_effort: "low",
       messages: [
         {

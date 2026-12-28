@@ -67,7 +67,7 @@ export default function SkipToday({
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [pep, setPep] = useState<{ text: string; audio: string; cloned: boolean } | null>(null);
+  const [pep, setPep] = useState<{ text: string; audio: string; cloned: boolean; written: boolean } | null>(null);
   const [call, setCall] = useState<"off" | "connecting" | "on">("off");
   const [lines, setLines] = useState<{ role: string; content: string }[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -278,6 +278,7 @@ export default function SkipToday({
               <audio controls autoPlay src={`data:audio/wav;base64,${pep.audio}`} style={{ width: "100%" }} />
               <div className="vouch-muted">
                 {pep.cloned ? "Your cloned voice (Sarvam)." : "Voice cloning didn't work, so this is your own recording."}
+                {!pep.written && " The coach message couldn't be written, so these are your own words."}
               </div>
             </div>
           )}
