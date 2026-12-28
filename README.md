@@ -35,6 +35,7 @@ You need two accounts: yours, and a buddy in a private window.
 5. **Get vouched.** In the buddy account, press **Open feed**, view the photos and press **Vouch**.
 6. **Send a dare** from the buddy account. Complete it from yours by typing or saying what you did.
 7. **Build a week** under **Routine** by speaking it, or by uploading a photo of a workout chart.
+8. **Try to skip.** On **Home**, press **I don't feel like it today**, record why you started, then press **Hear myself**.
 
 ## Features
 
@@ -108,6 +109,16 @@ For two people who train together.
 * **Weekly recap:** total time, top sport, best streak and vouches, ready to copy and share.
 * **Weeks:** switch between this week and earlier ones.
 
+### 10. Skip today? (Home)
+
+For the day you do not feel like training.
+
+* Record once, in about 10 seconds, why you started.
+* **Hear myself:** Sarvam 105B writes a short message from your reason, your days so far and today's plan. Content Studio voice cloning speaks it in your own voice.
+* **Talk it out:** a live voice coach, built on Sarvam Voice Agents, asks what is stopping you. It appears when the coach is set up.
+* **Just 10 minutes?** Log a 10-minute version, then add photo proof as usual.
+* Delete your recording at any time.
+
 ## Sarvam at the heart of Vouch
 
 | # | Sarvam product | Model | Endpoint | What it does |
@@ -120,6 +131,8 @@ For two people who train together.
 | 6 | Sarvam Prism | `sarvam-prism` | `/v2/systemone` | Scores dare proof |
 | 7 | Dictate | Dictate API | `/v2/dictate` | Journal notes and spoken dare proof |
 | 8 | Token Factory | Gemma 4 31B (Google's model, served by Sarvam) | `/v2/chat/completions` | Checks workout photos |
+| 9 | Content Studio | Instant voice cloning | `/voices/clone` | Speaks your pep talk in your own voice |
+| 10 | Voice Agents | `@sarvam/voice-agents-sdk` | Signed WebSocket | Live coach when you want to skip |
 
 ### Flows
 
@@ -128,6 +141,7 @@ Voice log:   voice -> Saaras -> translate -> Sarvam 105B -> log + coach tip -> B
 Chart scan:  photo/PDF -> Document AI -> Sarvam 105B -> editable 7-day plan
 Photo proof: 3 photos -> Gemma 4 check -> buddy vouches
 Dare:        type or Dictate -> Sarvam Prism score -> buddy sees it
+Skip today:  your reason -> Saaras -> Sarvam 105B -> cloned voice -> live coach -> 10 minutes
 ```
 
 ## Languages
@@ -135,6 +149,7 @@ Dare:        type or Dictate -> Sarvam Prism score -> buddy sees it
 * **Speech input:** English and 22 Indian languages, including code-mixed speech such as Hinglish: Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu and Urdu.
 * **Spoken coach replies:** English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi and Odia.
 * **Other languages:** the coach replies in text.
+* **Cloned voice:** English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia and Assamese.
 
 ## Safety and privacy
 
@@ -144,6 +159,7 @@ Dare:        type or Dictate -> Sarvam Prism score -> buddy sees it
 * Workouts and proof photos are visible only to you and accepted buddies.
 * Solo proof photos expire after 14 days, duo sessions and their photos after 60.
 * The Sarvam API key stays on the server.
+* Voice cloning needs a consent tick. Your recording is stored until you delete it.
 
 ## Honest limits
 
@@ -151,6 +167,7 @@ Dare:        type or Dictate -> Sarvam Prism score -> buddy sees it
 * The dare score judges what you **say** you did, not the exercise itself. If the scoring service is unavailable, the dare is accepted without a score.
 * "Group" is a preference in the finder. There are no group rooms yet.
 * Voice clips are limited to 30 seconds.
+* Coach calls end after 3 minutes.
 
 ## Run it locally
 
@@ -169,6 +186,10 @@ SARVAM_API_KEY=your_sarvam_key
 KV_REST_API_URL=your_upstash_rest_url
 KV_REST_API_TOKEN=your_upstash_rest_token
 SESSION_SECRET=any_long_random_string
+# Optional, for the live coach (from your Voice Agents dashboard)
+SARVAM_ORG_ID=
+SARVAM_WORKSPACE_ID=
+SARVAM_APP_ID=
 ```
 
 Then run `npm run dev` and open http://localhost:3000.
@@ -183,6 +204,8 @@ Then run `npm run dev` and open http://localhost:3000.
 | [`lib/sarvam.ts`](lib/sarvam.ts) | Saaras, translation, Sarvam 105B, Bulbul |
 | [`lib/sarvam-extra.ts`](lib/sarvam-extra.ts) | Document AI, Prism, Dictate |
 | [`lib/vision.ts`](lib/vision.ts) | Photo check |
+| [`lib/sarvam-voice.ts`](lib/sarvam-voice.ts) | Voice cloning and the pep talk |
+| [`app/api/coach/`](app/api/coach) | Signed link for the voice coach |
 | [`lib/social.ts`](lib/social.ts) | Buddies, vouches and dares |
 
 **Stack:** Next.js, React, TypeScript and Upstash Redis.

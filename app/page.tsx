@@ -8,6 +8,7 @@ import DictateButton from "./components/DictateButton";
 import DuoView from "./components/DuoView";
 import FinderView from "./components/FinderView";
 import { ProofPanel, PhotoViewer } from "./components/Photos";
+import SkipToday from "./components/SkipToday";
 import { api } from "./components/api";
 
 type Mode = "routine" | "log";
@@ -774,6 +775,27 @@ export default function Home() {
   const isThisWeek = selectedWeekId === getDefaultWeeks()[0].id;
   const todayPlan = currentRoutine?.find((d) => d.day === todayName);
 
+  // "Skip today?" is always about the current week, whichever week is on screen.
+  const thisWeekId = getDefaultWeeks()[0].id;
+  const planToday = routinesByWeek[thisWeekId]?.find((d) => d.day === todayName);
+  const doneToday = logs.some((l) => l.weekId === thisWeekId && l.dayName === todayName);
+
+  function logTenMinutes() {
+    const entry: LoggedWorkout = {
+      sport: planToday?.sport || "gym",
+      duration_minutes: 10,
+      details: { summary: "10-minute version" },
+      confidence: 1,
+      id: Date.now().toString(),
+      dayName: todayName,
+      weekId: thisWeekId,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      vouched: false,
+    };
+    setLogs((prev) => [entry, ...prev]);
+    setSelectedWeekId(thisWeekId);
+  }
+
   const composer = (
     <section className="vouch-card hero">
       <h2 className="vouch-h2">{mode === "routine" ? "Describe your week" : "What did you train?"}</h2>
@@ -1053,6 +1075,16 @@ export default function Home() {
               {logList}
             </div>
             <div className="stack">
+              <SkipToday
+                token={user.token}
+                handle={user.handle}
+                name={user.name}
+                language={language}
+                days={overallDaysLogged}
+                task={planToday?.sport ? `${planToday.session_name}, ${planToday.minutes} minutes` : "a short workout"}
+                done={doneToday}
+                onDidTen={logTenMinutes}
+              />
               {isThisWeek && (
                 <section className="vouch-card vouch-box">
                   <h2 className="vouch-h2">Today · {todayName}</h2>
