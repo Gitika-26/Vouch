@@ -19,7 +19,7 @@ A voice-first fitness accountability web app, built on **Sarvam AI**, for resolu
 
 **Demo video:** https://youtu.be/KNDO4fX5CfY **Built for:** Sarvam Year-End Hackathon 2026
 
-<img src="docs/screenshots/home.png" alt="Vouch home screen" width="900" />
+<img src="screenshots/home.png" alt="Vouch home screen" width="900" />
 
 <sub>Screenshots use sample accounts and sample data.</sub>
 
@@ -139,7 +139,7 @@ sequenceDiagram
 
 ### Plan your week
 
-<img src="docs/screenshots/routine.png" alt="Weekly routine screen" width="800" />
+<img src="screenshots/routine.png" alt="Weekly routine screen" width="800" />
 
 * Describe the week in one go and get a 7-day plan.
 * Or upload a JPG, PNG or PDF of a trainer's chart (under 4 MB).
@@ -147,7 +147,7 @@ sequenceDiagram
 
 ### Prove it, then get vouched
 
-<img src="docs/screenshots/proof.png" alt="Buddy and dares screen" width="800" />
+<img src="screenshots/proof.png" alt="Photo proof" width="800" />
 
 ```mermaid
 flowchart LR
@@ -166,11 +166,11 @@ flowchart LR
 * **Duo:** choose a buddy, sport and duration, upload three photos of you both, and your partner confirms.
 * **Find Buddies:** join with your city, sport, preferred time and goal. Matches are ordered by city, then sport, then time. It is opt-in, for people 18 or over (self-declared).
 
-<img src="docs/screenshots/duo.png" alt="Buddy finder screen" width="800" />
+<img src="screenshots/duo.png" alt="Duo sessions screen" width="800" />
 
 ### Skip today?
 
-<img src="docs/screenshots/skip.png" alt="Skip today panel on the home screen" width="800" />
+<img src="screenshots/skip.png" alt="Skip today panel on the home screen" width="800" />
 
 * Record once, in about 10 seconds, why you started.
 * **Hear myself:** your reason, days so far and today's plan come back in your own cloned voice.
@@ -179,7 +179,7 @@ flowchart LR
 
 ### Streaks and recap post
 
-<img src="doc/screenshots/streaks.png" alt="Streaks screen with recap post" width="800" />
+<img src="screenshots/streaks.png" alt="Streaks screen with recap post" width="800" />
 
 * A weekly goal from your routine, adjustable from 1 to 7 days.
 * Consecutive-week streaks for each sport, with weekly and all-time minutes.
