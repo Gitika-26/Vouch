@@ -17,8 +17,13 @@ A voice-first fitness accountability web app, built on **Sarvam AI**, for resolu
 ![Upstash](https://img.shields.io/badge/Upstash-Redis-000000?logo=upstash)
 ![Vercel](https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel)
 
-**Demo video:** [https://youtu.be/KNDO4fX5CfY] ; **Built for:** Sarvam Year-End Hackathon 2026
+**Demo video:** https://youtu.be/KNDO4fX5CfY **Built for:** Sarvam Year-End Hackathon 2026
 
+<img src="docs/screenshots/home.png" alt="Vouch home screen" width="900" />
+
+<sub>Screenshots use sample accounts and sample data.</sub>
+
+</div>
 
 ---
 
@@ -142,7 +147,7 @@ sequenceDiagram
 
 ### Prove it, then get vouched
 
-<img src="docs/screenshots/buddies.png" alt="Buddy and dares screen" width="800" />
+<img src="docs/screenshots/proof.png" alt="Buddy and dares screen" width="800" />
 
 ```mermaid
 flowchart LR
@@ -161,11 +166,11 @@ flowchart LR
 * **Duo:** choose a buddy, sport and duration, upload three photos of you both, and your partner confirms.
 * **Find Buddies:** join with your city, sport, preferred time and goal. Matches are ordered by city, then sport, then time. It is opt-in, for people 18 or over (self-declared).
 
-<img src="docs/screenshots/finder.png" alt="Buddy finder screen" width="800" />
+<img src="docs/screenshots/duo.png" alt="Buddy finder screen" width="800" />
 
 ### Skip today?
 
-<img src="docs/screenshots/skip-today.png" alt="Skip today panel on the home screen" width="800" />
+<img src="docs/screenshots/skip.png" alt="Skip today panel on the home screen" width="800" />
 
 * Record once, in about 10 seconds, why you started.
 * **Hear myself:** your reason, days so far and today's plan come back in your own cloned voice.
@@ -174,7 +179,7 @@ flowchart LR
 
 ### Streaks and recap post
 
-<img src="docs/screenshots/streaks.png" alt="Streaks screen with recap post" width="800" />
+<img src="doc/screenshots/streaks.png" alt="Streaks screen with recap post" width="800" />
 
 * A weekly goal from your routine, adjustable from 1 to 7 days.
 * Consecutive-week streaks for each sport, with weekly and all-time minutes.
@@ -306,7 +311,7 @@ The recap agent needs no setup: the app creates it on first use.
 
 ## Deploy on Vercel
 
-The live app runs on [Vercel](https://vercel.com).
+The live app runs on [Vercel](https://vouch-rust-eight.vercel.app).
 
 1. Push the repository to GitHub.
 2. In Vercel choose **Add New → Project** and import it. Next.js is detected automatically.
