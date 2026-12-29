@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { LANGUAGES } from "@/lib/languages";
+import { LANGUAGES, findLanguage } from "@/lib/languages";
 import ScanCard from "./components/ScanCard";
 import DareProof from "./components/DareProof";
 import DictateButton from "./components/DictateButton";
@@ -9,6 +9,7 @@ import DuoView from "./components/DuoView";
 import FinderView from "./components/FinderView";
 import { ProofPanel, PhotoViewer } from "./components/Photos";
 import SkipToday from "./components/SkipToday";
+import RecapPost from "./components/RecapPost";
 import { api } from "./components/api";
 
 type Mode = "routine" | "log";
@@ -780,6 +781,12 @@ export default function Home() {
   const planToday = routinesByWeek[thisWeekId]?.find((d) => d.day === todayName);
   const doneToday = logs.some((l) => l.weekId === thisWeekId && l.dayName === todayName);
 
+  // Days planned in the week on screen that have passed with nothing logged.
+  const missedDays = (routinesByWeek[selectedWeekId] ?? [])
+    .filter((d) => d.sport && (!isThisWeek || DAYS.indexOf(d.day) < DAYS.indexOf(todayName)))
+    .filter((d) => !weekLogs.some((l) => l.dayName === d.day))
+    .map((d) => d.day);
+
   function logTenMinutes() {
     const entry: LoggedWorkout = {
       sport: planToday?.sport || "gym",
@@ -1129,6 +1136,19 @@ export default function Home() {
 
         {view === "sports" && (
           <div className="sports">
+            <RecapPost
+              key={selectedWeekId}
+              token={user.token}
+              facts={{
+                language: findLanguage(language)?.label ?? "English",
+                days: new Set(weekLogs.map((l) => l.dayName)).size,
+                goal: weeklyGoal,
+                minutes: totalWeekMinutes,
+                sports: [...new Set(weekLogs.map((l) => SPORT_META[l.sport].label))],
+                vouched: weekLogs.filter((l) => l.vouched).length,
+                missed: missedDays,
+              }}
+            />
             {sportStats.map((st) => (
               <section key={st.sport} className="vouch-card vouch-box">
                 <div className="row">

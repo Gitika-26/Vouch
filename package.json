@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@sarvam/managed-agents": "^0.2.0",
     "@sarvam/voice-agents-sdk": "^0.0.42",
     "@upstash/redis": "^1.41.1",
     "next": "^16.5.3",

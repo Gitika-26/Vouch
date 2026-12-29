@@ -119,6 +119,12 @@ For the day you do not feel like training.
 * **Just 10 minutes?** Log a 10-minute version, then add photo proof as usual.
 * Delete your recording at any time.
 
+### 11. Recap post (Streaks)
+
+* Press **Make my recap post**. A Sarvam Cowork agent (Managed Agents) writes a short post from the week on screen.
+* It gets only the week's numbers, sports, missed days and language: no name, notes or photos.
+* Edit it, copy it or open it on X.
+
 ## Sarvam at the heart of Vouch
 
 | # | Sarvam product | Model | Endpoint | What it does |
@@ -133,6 +139,7 @@ For the day you do not feel like training.
 | 8 | Token Factory | Gemma 4 31B (Google's model, served by Sarvam) | `/v2/chat/completions` | Checks workout photos |
 | 9 | Content Studio | Instant voice cloning | `/voices/clone` | Speaks your pep talk in your own voice |
 | 10 | Voice Agents | `@sarvam/voice-agents-sdk` | Signed WebSocket | Live coach when you want to skip |
+| 11 | Cowork | Managed Agents, `@sarvam/managed-agents` | Agents API | Writes your weekly recap post |
 
 ### Flows
 
@@ -190,6 +197,9 @@ SESSION_SECRET=any_long_random_string
 SARVAM_ORG_ID=
 SARVAM_WORKSPACE_ID=
 SARVAM_APP_ID=
+# Only if these products need their own keys
+SARVAM_AGENT_KEY=
+SARVAM_COWORK_KEY=
 ```
 
 Then run `npm run dev` and open http://localhost:3000.
@@ -206,6 +216,7 @@ Then run `npm run dev` and open http://localhost:3000.
 | [`lib/vision.ts`](lib/vision.ts) | Photo check |
 | [`lib/sarvam-voice.ts`](lib/sarvam-voice.ts) | Voice cloning and the pep talk |
 | [`app/api/coach/`](app/api/coach) | Signed link for the voice coach |
+| [`lib/cowork.ts`](lib/cowork.ts) | The Cowork agent that writes the recap post |
 | [`lib/social.ts`](lib/social.ts) | Buddies, vouches and dares |
 
 **Stack:** Next.js, React, TypeScript and Upstash Redis.
