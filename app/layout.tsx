@@ -1,3 +1,4 @@
+import BusyBar from "./components/BusyBar";
 import "./globals.css";
 
 export const metadata = {
@@ -13,6 +14,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body style={{ margin: 0 }}>
+        <BusyBar />
         {children}
       </body>
     </html>

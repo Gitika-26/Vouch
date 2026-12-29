@@ -69,7 +69,7 @@ export default function SkipToday({
   const [error, setError] = useState("");
   const [pep, setPep] = useState<{ text: string; audio: string; cloned: boolean; written: boolean } | null>(null);
   const [call, setCall] = useState<"off" | "connecting" | "on">("off");
-  const [lines, setLines] = useState<{ role: string; content: string }[]>([]);
+  const [lines, setLines] = useState<{ role: string; content: string; draft?: boolean }[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const agentRef = useRef<{ stop: () => Promise<void> } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -113,8 +113,30 @@ export default function SkipToday({
     }
   }
 
+  // The coach's words as they are generated, ahead of the finished transcript.
+  function draftLine(text: string) {
+    if (!aliveRef.current || !text) return;
+    setLines((all) => {
+      const last = all[all.length - 1];
+      if (last?.draft) return [...all.slice(0, -1), { ...last, content: last.content + text }];
+      if (last?.role === "bot" && last.content.includes(text.trim())) return all;
+      return [...all.slice(-5), { role: "bot", content: text, draft: true }];
+    });
+  }
+
+  function finalLine(role: string, content: string) {
+    if (!aliveRef.current) return;
+    setLines((all) => {
+      // The finished transcript replaces the draft of the same reply.
+      const kept = role === "bot" ? all.filter((l) => !l.draft) : all;
+      return [...kept.slice(-5), { role, content }];
+    });
+  }
+
   function show() {
     setOpen(true);
+    // Fetch the call library now, so "Talk it out" starts sooner.
+    import("@sarvam/voice-agents-sdk/browser").catch(() => {});
     run("Loading…", async () => {
       const json = await api(token, "/api/skip");
       setWhy(json.why);
@@ -194,9 +216,11 @@ export default function SkipToday({
           ...(findLanguage(language)?.voice && spoken ? { initial_language_name: spoken as any } : {}),
         },
         audioInterface: new BrowserAudioInterface(),
-        transcriptCallback: async (msg: any) => {
-          if (aliveRef.current) setLines((l) => [...l.slice(-5), { role: String(msg.role), content: msg.content }]);
+        textCallback: async (msg: any) => draftLine(msg.text),
+        eventCallback: async (event: any) => {
+          if (event.type === "server.media.text_chunk") draftLine(event.text);
         },
+        transcriptCallback: async (msg: any) => finalLine(String(msg.role).toLowerCase(), msg.content),
         stateCallback: async (state: any) => {
           if (state === "listening" || state === "speaking") connected(true);
           if (state === "error") failed();

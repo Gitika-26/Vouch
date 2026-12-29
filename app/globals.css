@@ -131,3 +131,8 @@ button.vouch-pill:not(.vouch-btn-red) { background: #ffffff; border: 1px solid #
 .recap { background: #000; }
 .vouch-error { color: #000; font-weight: 600; }
 .vouch-card { box-shadow: none; }
+/* Every button answers the moment it is pressed. */
+button, a.vouch-pill { touch-action: manipulation; transition: transform 0.08s, background 0.15s, opacity 0.15s; }
+button:active:not(:disabled), a.vouch-pill:active { transform: scale(0.96); opacity: 0.8; }
+.busybar { position: fixed; top: 0; left: 0; height: 3px; width: 35%; background: #111111; z-index: 100; animation: busy 1s ease-in-out infinite; pointer-events: none; }
+@keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
